@@ -70,7 +70,7 @@ types keep their schema parser and reject an implementation-language override.
 description output. Source files and registry contents are not rewritten.
 
 Setting names are uppercase. The supported settings are `USE_ROS2_COMPILATION`,
-`RPP_CPP_CORE_PATH`, and `BUILD_TYPE` (default `RelWithDebInfo`):
+`RPP_CPP_CORE_PATH`, and `BUILD_TYPE` (default `Release`):
 
 ```bash
 rpp registry config set BUILD_TYPE RelWithDebInfo

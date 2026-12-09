@@ -47,15 +47,14 @@ is registered again. Keep published file IDs and field/method ordinals stable.
 
 ## C++ registration profiles
 
-Select the global default:
+Set or inspect the registry default:
 
 ```bash
-rpp registry config set BUILD_TYPE RelWithDebInfo
+rpp registry config set BUILD_TYPE Release
 rpp registry config get BUILD_TYPE
-rpp library refresh my_library
 ```
 
-The default is `RelWithDebInfo`. Registration supports these profiles:
+The default is `Release`. Registration supports these profiles:
 
 | Profile | GCC/Clang flags |
 | --- | --- |
@@ -66,8 +65,10 @@ The default is `RelWithDebInfo`. Registration supports these profiles:
 
 `ReleaseWithSymbols` is the display name/alias for persisted `RelWithDebInfo`.
 This setting governs registration builds independently of CMake's build type
-for the runtime or application. Existing artifacts need refreshing to use a new
-profile. MSVC uses its corresponding profile flags and has no `/O3` option.
+for the runtime or application. A CLI refresh reuses existing recorded profiles.
+To rebuild a registered library with a different profile, pass it explicitly,
+for example `rpp library refresh my_library --build-type Release`. MSVC uses
+its corresponding profile flags and has no `/O3` option.
 
 Debug and RelWithDebInfo validation binaries retain symbols for GDB metadata
 extraction and can be reused for registration. Release uses a separate debug
