@@ -10,6 +10,15 @@ The helper uses public runtime operations and retains their lifecycle validation
 activation policy, and dynamic-modification permissions. The application owns
 root-runtime configuration, activation, and shutdown.
 
+## Reading Nav2 costmaps in C++
+
+`rpp_ros2::RppRosMapAdapter` adapts a received `nav2_msgs::msg::Costmap`
+to a read-only RPP `CostmapSnapshot`. `RosCostmapReader` uses it so an
+in-process controller can read the original ROS cell buffer. This avoids
+an additional copy after ROS delivers the message. See
+[borrowed byte buffers in C++](cpp-runtime.md#borrowed-byte-buffers-in-c)
+for the schema annotation, buffer ownership, and how to reuse a cell view.
+
 ## Service layout
 
 Every declared slot, including an empty slot, gets its own services and status

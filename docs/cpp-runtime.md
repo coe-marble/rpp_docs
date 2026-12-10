@@ -284,6 +284,62 @@ Retained subcomponent views keep only the self view alive and reject access afte
 release; reloading creates a new view. Old runtime references cannot transition a
 replacement registered under the same name.
 
+## Borrowed byte buffers in C++
+
+Use borrowed data when a native C++ plugin reads a large, read-only buffer
+that a producer already owns. For example, the ROS costmap adapter can expose
+the cell bytes from a received Nav2 message directly to an in-process
+controller, avoiding an extra copy into RPP. Small payloads and payloads that
+usually cross RPC can use ordinary Cap'n Proto storage. Borrowing adds setup
+and field lookup costs, and the first wire conversion still copies the bytes.
+
+Import `rpp_common/anot.capnp` as `Anot` and mark the `Data` field that can
+borrow bytes. In the costmap schema, the field is `cells @8 :Data
+$Anot.allowBorrowedData;` inside `Costmap2D`. The enclosing
+`CostmapSnapshot.planar` field needs no annotation. The generator provides
+field path constants for reaching annotated fields through nested structs.
+Ordinary Cap'n Proto values still work for the same field.
+
+On the producer side, finish populating the metadata, then attach the read-only
+bytes and their owner. In this example, `metadata` is a
+`std::shared_ptr<CostmapSnapshot>` and `ros_message` owns the received costmap.
+Keep the bytes immutable for as long as readers can hold them.
+
+```cpp
+using rpp_schema::rpp_interfaces::Costmap2D;
+using rpp_schema::rpp_interfaces::CostmapSnapshot;
+
+const capnp::Data::Reader bytes(ros_message->data.data(), ros_message->data.size());
+auto fields = std::make_unique<rpp::BorrowedDataFields>();
+fields->set(
+  rpp::DataConst(bytes, ros_message), CostmapSnapshot::Fields::planar,
+  Costmap2D::Fields::cells);
+
+const auto reader =
+  static_cast<CostmapSnapshot::CapnpType::Reader>(metadata->as_const());
+const auto snapshot = CostmapSnapshot::Const::construct_with_borrowed(
+  reader, std::move(metadata), std::move(fields));
+```
+
+On the consumer side, store the view once before scanning cells. Reuse it for
+every scan of that snapshot. The view keeps the borrowed buffer alive and
+continues to read that snapshot even after a newer one arrives.
+
+```cpp
+const auto cells = snapshot.planar().cells();
+for (const auto cost : cells) {
+  // Use the cost without a field lookup for each cell.
+}
+```
+
+The first request for a Cap'n Proto wire reader materializes the borrowed
+bytes into a Cap'n Proto message. Later conversions of the same view reuse
+that message. Regenerate the C++ interfaces and rebuild their consumers
+after adding or removing `$Anot.allowBorrowedData`.
+
+Compare copy and borrow costs locally with the
+[costmap buffer benchmark](benchmarks/costmap-buffers.md).
+
 [glossary-plugin-type]: glossary.md#plugin-type "Plugin Type: a language-neutral contract implemented by plugins."
 [glossary-plugin]: glossary.md#plugin "Plugin: a concrete implementation of a Plugin Type."
 [glossary-component]: glossary.md#component "Component: a saved plugin configuration with parameters and optional subcomponents."
