@@ -21,11 +21,11 @@ from a schema to an implementation without loading or executing a [component][gl
 
 ### Part 1: Read plugin types
 
-Open [`rpp_common/msgs.capnp`](https://github.com/coe-marble/rpp_common/blob/develop/rpp_common/common_plugin_types/rpp_common/msgs.capnp).
+Open [`rpp_common/msgs.capnp`](https://github.com/coe-marble/rpp_common/blob/develop/rpp_common/plugin_types/msgs.capnp).
 It defines shared data such as `Point3D`, `Pose3D`, and `Wrench3D`. These structs
 can be used as method inputs and results without defining a plugin type.
 
-The accompanying [`rpp_common/anot.capnp`](https://github.com/coe-marble/rpp_common/blob/develop/rpp_common/common_plugin_types/rpp_common/anot.capnp)
+The accompanying [`rpp_common/anot.capnp`](https://github.com/coe-marble/rpp_common/blob/develop/rpp_common/plugin_types/anot.capnp)
 defines the `plugin` annotation. A schema uses `$Anot.plugin(...)` to mark an
 interface for registration. Each plugin library defines its
 own contracts independently of the algorithms that implement them.
