@@ -13,12 +13,12 @@ for registration, generated interfaces, and operating another runtime.
 | One application owns the timing and explicitly invokes several interchangeable algorithms. | Consider native RPP if the configuration and lifecycle matter. The application controls call order and can call same-language plugins directly. For a fixed, same-language chain or one ordinary C++ plugin interface, a plain library or `pluginlib` host already covers much of the job. [RPP architecture](../architecture.md) · [ROS `pluginlib`](https://index.ros.org/p/pluginlib/) |
 | A controlled application sometimes needs to call a Python implementation from C++ or vice versa. | Consider RPP when the generated synchronous adapter and ownership of the child process remove application-specific plumbing. Use ROS 2 services for a boundary that already has independently deployed ROS components or needs to be part of the ROS graph. Budget and measure time spent waiting on the call. [RPP component connections](../component_connection.md) · [ROS 2 architecture](https://arxiv.org/abs/2211.07752) |
 | You need independently deployed sensors, tools, or robots to exchange data, with discovery and delivery policies. | Use ROS 2 for those boundaries. The same choice applies when a standard Nav2, `robot_localization`, or `ros2_control` configuration already covers the job. ROS 2 supports in-process C++ composition, and `ros2_control` already supports chained controllers and claimed interfaces. [ROS 2 composition](https://github.com/ros2/ros2_documentation/blob/rolling/source/ROS-Framework/nodes/About-Composition.rst) · [ROS 2 QoS](https://design.ros2.org/articles/qos.html) · [Controller chaining](https://control.ros.org/lyrical/doc/ros2_control/controller_manager/doc/controller_chaining.html) |
-| You want to use the same configured model in an offline workflow and a live ROS node. | Consider RPP when model variants and reuse justify the registry. MORE already loads the vessel configuration through `Simulation`, and its ROS node constructs that same class. A plain shared library and a ROS wrapper are the comparison if the configuration is simple. [MORE simulation](../../../../rpp_libraries/more_simulation/more_simulation/simulation.py#L23) · [MORE ROS wrapper](../../../../rpp_libraries/more_simulation/more_simulation/simulation_ros.py#L38) |
+| You want to use the same configured model in an offline workflow and a live ROS node. | Consider RPP when model variants and reuse justify the registry. MORE already loads the vessel configuration through `Simulation`, and its ROS node constructs that same class. A plain shared library and a ROS wrapper are the comparison if the configuration is simple. [MORE simulation](https://github.com/MOREnvironment/more_simulation/blob/a3a7795a9c79fa521b8792b0e211377b1309b2db/more_simulation/simulation.py#L38-L45) · [MORE ROS wrapper](https://github.com/MOREnvironment/more_simulation/blob/a3a7795a9c79fa521b8792b0e211377b1309b2db/more_simulation/simulation_ros.py#L51) |
 
 The Jetski architecture is a concrete hybrid. ROS 2 handles sensors, TF,
 Nav2, and the vehicle driver. RPP assembles the estimation and control internals
 and exposes the application through ROS interfaces, including `FollowPath`.
-[Jetski deployment](../../../../jetski/README.md#L44)
+[Jetski deployment](https://github.com/coe-marble/jetski/blob/00c3202e7bd40c76ad3c7f8547ff2d7b04c2ce3e/README.md?plain=1#L44)
 
 ## Features to lead with
 
@@ -28,7 +28,7 @@ and exposes the application through ROS interfaces, including `FollowPath`.
    ID, including the state provider and waterjet allocator. The two cascades
    link to the same configured velocity PID and wrench smoother while selecting
    different outer controllers. This is reuse of configuration across two jobs.
-   [Jetski configurations](../../../../jetski/.rppws/script_descriptions/linked_e43328167171.json)
+   [Jetski configurations](https://github.com/coe-marble/jetski/blob/00c3202e7bd40c76ad3c7f8547ff2d7b04c2ce3e/.rppws/script_descriptions/linked_e43328167171.json)
 2. **Choose execution and manage components through a common contract.** RPP
    generates Python and C++ interfaces from the plugin schema, dispatches local
    calls directly, and supplies RPC adapters for cross-language calls. Managed
@@ -47,7 +47,7 @@ and exposes the application through ROS interfaces, including `FollowPath`.
    consumers actually vary. With fixed messages and an existing ROS adapter,
    ROS's shared interface may already give the same reuse. Physical coordinate
    conversions still belong in an explicit adapter. [Field routing](../interfaces/shared-bind-and-runtime.md#routes-and-limits) ·
-   [Control layout and status](../../../../rpp_libraries/rpp_control/README.md#L51)
+   [Control layout and status](https://github.com/coe-marble/rpp_control/blob/a46adacad0249533d278248c12d3196d89cbfc02/README.md#ros-inputs-and-outputs)
 
 ## Publication review
 
@@ -99,7 +99,7 @@ This means an engineer can change the internal architecture of a subsystem while
 
 You could distribute a complete configured controller architecture as a reusable component.
 
-[Actual cascade implementation](/workspaces/rpp/ros2_ws/src/rpp_libraries/rpp_control/include/rpp_control/cascade_control_law.hpp:36)
+[Actual cascade implementation](https://github.com/coe-marble/rpp_control/blob/a46adacad0249533d278248c12d3196d89cbfc02/include/rpp_control/cascade_control_law.hpp#L36)
 
 ### B. Automatic process placement based on implementation language
 
@@ -134,7 +134,7 @@ This enables an interesting development workflow.
 
 I would experimentally investigate how much of a robotics application can be optimized through this workflow while keeping its orchestration code intact.
 
-[C++ component construction](/workspaces/rpp/ros2_ws/src/rpp_dev/src/rpp_cpp/src/component_constructor.cpp:103) · [Python component construction](/workspaces/rpp/ros2_ws/src/rpp_py/rpp_py/context_builder.py:468)
+[C++ component construction](../../../src/rpp_cpp/src/component_constructor.cpp#L103) · [Python component construction](../../../src/rpp_py/rpp_py/context_builder.py#L468)
 
 ### C. Optional functionality within a plugin contract
 
@@ -155,7 +155,7 @@ A simple PID controller and a controller requiring environmental information can
 
 This is useful for developing extensible robotics interfaces because increasingly sophisticated algorithms can introduce additional requirements without forcing every implementation to provide that functionality.
 
-[ControlLaw contract](/workspaces/rpp/ros2_ws/src/rpp_dev/src/rpp_interfaces/plugin_types/control/control_law.capnp:83) · [Schema annotations](/workspaces/rpp/ros2_ws/src/rpp_dev/src/rpp_common/rpp_common/plugin_types/anot.capnp:8)
+[ControlLaw contract](../../../src/rpp_interfaces/plugin_types/control/control_law.capnp#L83) · [Schema annotations](../../../src/rpp_common/rpp_common/plugin_types/anot.capnp#L8)
 
 ### D. Plugins can exchange callable interfaces
 
@@ -178,7 +178,7 @@ This is particularly valuable because a component can request information when i
 
 Your current pure-pursuit controller specifically requires a native costmap reader, demonstrating an important practical distinction between general interface capabilities and timing-sensitive execution requirements.
 
-[Capability implementation](/workspaces/rpp/ros2_ws/src/rpp_dev/src/rpp_cpp/include/rpp_cpp/capability_input.hpp) · [Cross-language capability scenarios](/workspaces/rpp/ros2_ws/src/rpp_dev/src/rpp_cpp/tests/test_capability_input.cpp:157) · [Costmap binding](/workspaces/rpp/ros2_ws/src/rpp_libraries/rpp_control/plugins/controllers/regulated_pure_pursuit_controller_2d.hpp:156)
+[Capability implementation](../../../src/rpp_cpp/include/rpp_cpp/capability_input.hpp) · [Cross-language capability scenarios](../../../src/rpp_cpp/tests/test_capability_input.cpp#L157) · [Costmap binding](https://github.com/coe-marble/rpp_control/blob/a46adacad0249533d278248c12d3196d89cbfc02/plugins/controllers/regulated_pure_pursuit_controller_2d.hpp#L156)
 
 ### E. Computable component configuration
 
@@ -199,7 +199,7 @@ The resolved parameters are available to the native implementation during config
 
 This is especially attractive for robotics research, where configurations frequently contain derived mathematical quantities.
 
-[Parameter architecture](/workspaces/rpp/ros2_ws/src/rpp_dev/rpp_docs/docs/workspaces.md:139)
+[Parameter architecture](../workspaces.md#parameters-are-python-definitions)
 
 ### F. Runtime parameter changes with explicit state management
 
@@ -222,7 +222,7 @@ Your progress monitor provides another example. Changing its movement thresholds
 
 These are examples of **reconfiguration where the component explicitly controls the validity of its internal state**.
 
-[Runtime parameter implementation](/workspaces/rpp/ros2_ws/src/rpp_dev/src/rpp_cpp/src/slot_manager.cpp:420) · [Estimator implementation](/workspaces/rpp/ros2_ws/src/rpp_libraries/rpp_localization/include/rpp_localization/estimation/shared_estimator.hpp:102) · [Progress monitor](/workspaces/rpp/ros2_ws/src/rpp_libraries/rpp_control/plugins/mission_monitors/progress_mission_monitor.hpp:76)
+[Runtime parameter implementation](../../../src/rpp_cpp/src/slot_manager.cpp#L420) · [Estimator implementation](https://github.com/coe-marble/rpp_localization/blob/b16b8cc08f44c5be76d46e197ee739d7ef6d0656/include/rpp_localization/estimation/shared_estimator.hpp#L102) · [Progress monitor](https://github.com/coe-marble/rpp_control/blob/a46adacad0249533d278248c12d3196d89cbfc02/plugins/mission_monitors/progress_mission_monitor.hpp#L76)
 
 ### G. Selectable synchronization overhead
 
@@ -244,7 +244,7 @@ It also creates a meaningful performance research question.
 
 **What is the computational cost of adding runtime reconfigurability to a high-frequency robotics application?**
 
-[Threading implementation](/workspaces/rpp/ros2_ws/src/rpp_dev/src/rpp_cpp/include/rpp_cpp/threading.hpp:50)
+[Threading implementation](../../../src/rpp_cpp/include/rpp_cpp/threading.hpp#L50)
 
 ### H. Deferred component self-deactivation
 
@@ -256,7 +256,7 @@ The application processes that request at an appropriate lifecycle boundary. Mul
 
 This provides a mechanism for implementing component-driven fault reporting and controlled degradation.
 
-[Self-deactivation mechanism](/workspaces/rpp/ros2_ws/src/rpp_dev/rpp_docs/docs/runtime-lifecycle.md:191)
+[Self-deactivation mechanism](../runtime-lifecycle.md#access-identity-and-guarded-calls)
 
 ### I. Memory management expressed through interface definitions
 
@@ -277,7 +277,7 @@ The combination is interesting because interface definitions describe aspects of
 
 The allocation hints influence initial allocation, while the real-time annotation currently expresses intent. A hard real-time guarantee would require additional enforcement and evidence.
 
-[Core annotations](/workspaces/rpp/ros2_ws/src/rpp_dev/src/rpp_common/rpp_common/plugin_types/anot.capnp) · [Execution annotations](/workspaces/rpp/ros2_ws/src/rpp_dev/src/rpp_interfaces/plugin_types/common/execution.capnp)
+[Core annotations](../../../src/rpp_common/rpp_common/plugin_types/anot.capnp) · [Execution annotations](../../../src/rpp_interfaces/plugin_types/common/execution.capnp)
 
 ### J. Configuration validation before changing a running system
 
@@ -291,7 +291,7 @@ The application can therefore detect incompatible proposed configurations before
 
 This is a stronger research direction than ordinary plugin loading.
 
-[Switch route validation](/workspaces/rpp/ros2_ws/src/rpp_libraries/rpp_control/include/rpp_control/detail/control_script_configuration.hpp:105)
+[Switch route validation](https://github.com/coe-marble/rpp_control/blob/a46adacad0249533d278248c12d3196d89cbfc02/include/rpp_control/detail/control_script_configuration.hpp#L105)
 
 ---
 
@@ -325,7 +325,7 @@ I reviewed your saved benchmark results again. There are interesting findings al
 | C++ → Python, 10 MiB | **9.20 ms** | 25.51 ms |
 | Python → C++, 10 MiB | 26.97 ms | **22.96 ms** |
 
-[Existing benchmark report](/workspaces/rpp/ros2_ws/full-results/report.md)
+These figures come from the archived `full-results/report.md` in the original ROS workspace. The generated report is local to that run. See the [communication benchmark guide](../benchmarks/communication.md) for the current protocol.
 
 The directional asymmetry is particularly interesting. The implementation language of the caller matters considerably.
 
@@ -341,7 +341,7 @@ That copy is included in the measured workload. The native RPP endpoint simply r
 
 Consequently, the current measurements include differences in memory allocation and copying, method dispatch and executor scheduling. Attributing the entire difference to DDS would be technically indefensible.
 
-[RPP benchmark implementation](/workspaces/rpp/ros2_ws/src/rpp_dev/src/rpp_demos/benchmarks/communication/cpp/rpp_worker.cpp:94) · [ROS benchmark implementation](/workspaces/rpp/ros2_ws/src/rpp_dev/src/rpp_demos/benchmarks/communication/cpp/ros_worker.cpp:69)
+[Archived RPP exchange](https://github.com/coe-marble/rpp_demos/blob/36bb98ea2e040bbe86d4b6da4e8aa8e0b3bc33cb/benchmarks/communication/cpp/rpp_worker.cpp#L94) · [Archived ROS publication](https://github.com/coe-marble/rpp_demos/blob/36bb98ea2e040bbe86d4b6da4e8aa8e0b3bc33cb/benchmarks/communication/cpp/ros_worker.cpp#L72)
 
 I would add these baselines before publication:
 
@@ -369,7 +369,7 @@ This means that, through the default ROS switching path, the previous realized-c
 
 Additionally, a failed target activation can leave the outgoing controller stopped, requiring explicit recovery.
 
-[Operation initiation](/workspaces/rpp/ros2_ws/src/rpp_libraries/rpp_control/src/ros/control_script_node.cpp:671) · [Output clearing](/workspaces/rpp/ros2_ws/src/rpp_libraries/rpp_control/include/rpp_control/detail/control_script_execution.hpp:319) · [Handover preparation](/workspaces/rpp/ros2_ws/src/rpp_libraries/rpp_control/src/ros/control_script_node.cpp:523) · [Failure recovery scenario](/workspaces/rpp/ros2_ws/src/rpp_dev/src/rpp_cpp/tests/test_component_runtime_scenarios.cpp:430)
+[Operation initiation](https://github.com/coe-marble/rpp_control/blob/a46adacad0249533d278248c12d3196d89cbfc02/src/ros/control_script_node.cpp#L673) · [Output clearing](https://github.com/coe-marble/rpp_control/blob/a46adacad0249533d278248c12d3196d89cbfc02/include/rpp_control/detail/control_script_execution.hpp#L319) · [Handover preparation](https://github.com/coe-marble/rpp_control/blob/a46adacad0249533d278248c12d3196d89cbfc02/src/ros/control_script_node.cpp#L523-L544) · [Failure recovery scenario](../../../src/rpp_cpp/tests/test_component_runtime_scenarios.cpp#L430)
 
 You can already claim managed runtime replacement. Claims of uninterrupted, atomic or bumpless replacement need further development and experimental verification.
 
@@ -411,7 +411,7 @@ I would focus on:
 
 Your existing localization results are encouraging. Across four recorded EKF/UKF comparisons, the numerical worker reports zero allocation calls and position RMS differences from `robot_localization` between 0.1 and 7.1 mm. However, the complete RPP process consumes approximately 9–17% more CPU time in those comparisons.
 
-[Localization results](/workspaces/rpp/ros2_ws/src/rpp_libraries/rpp_localization/test/results/report.md:7)
+[Localization results](https://github.com/coe-marble/rpp_localization/blob/b16b8cc08f44c5be76d46e197ee739d7ef6d0656/test/results/report.md#results)
 
 That is already useful empirical material, although agreement between two estimators establishes a different property from accuracy against ground truth.
 
@@ -459,15 +459,12 @@ The assessment above is based on source inspection, published literature and you
 
 ## Follow-up comment
 
-I would start with the [C++ progress monitor](../../../../rpp_libraries/rpp_control/plugins/mission_monitors/progress_mission_monitor.hpp)
+I would start with the [C++ progress monitor](https://github.com/coe-marble/rpp_control/blob/a46adacad0249533d278248c12d3196d89cbfc02/plugins/mission_monitors/progress_mission_monitor.hpp)
 and implement a Python version of the same [mission monitor contract](../../../src/rpp_interfaces/plugin_types/mission/mission_monitor.capnp).
 Keep the caller fixed and replay the same progress, timeout, and reset events.
 Show the application changes required, whether both versions make the same
 decisions, and how long the caller waits. That gives the core paper a concrete
 example of when a robotics team would choose RPP.
-
-The original Python component construction link in section 2B omits a directory.
-The [Python builder is in `src/rpp_dev/src/rpp_py`](../../../src/rpp_py/rpp_py/context_builder.py#L468).
 
 ## Evaluation plan
 
@@ -487,8 +484,8 @@ reusing a real robotics component compared with the closest ROS 2 approach?
    initial setup, reused configurations, handwritten adapters and changes to
    application code, and repeated work when adding a variant. Include registry
    creation, regeneration, and version requirements in the RPP cost.
-   [LABUST cascade](../../../../labust_control/README.md) ·
-   [Jetski Nav2 configuration and action routing](../../../../jetski/README.md#L190)
+   [LABUST cascade](https://github.com/labust/labust_control/blob/6efbbec8177510f8ec0fadddb90750db6586e33e/README.md) ·
+   [Jetski Nav2 configuration and action routing](https://github.com/coe-marble/jetski/blob/00c3202e7bd40c76ad3c7f8547ff2d7b04c2ce3e/README.md?plain=1#L190)
 2. **Reproduce the existing offline and ROS MORE workflows with the same vessel.**
    Load the saved `Jet` vessel configuration through the Python `Simulation`
    API and its ROS wrapper. Verify the selected model, parameters, and response
@@ -497,7 +494,7 @@ reusing a real robotics component compared with the closest ROS 2 approach?
    are one-time setup and which recur for each model variant. If both approaches
    reuse the same configured model with similar effort, publish that boundary
    on when RPP adds value.
-   [Saved MORE configurations](../../../../jetski/.rppws/script_descriptions/linked_6a5783b9db46.json)
+   [Saved MORE configurations](https://github.com/coe-marble/jetski/blob/00c3202e7bd40c76ad3c7f8547ff2d7b04c2ce3e/.rppws/script_descriptions/linked_6a5783b9db46.json)
 3. **Use runtime timing to qualify the decision.** Reuse the saved communication
    matrix for direct C++ and mixed-language costs. The 64-byte C++ result is
    0.19 versus 11.32 microseconds for native RPP versus ROS 2 intra-process
@@ -507,9 +504,9 @@ reusing a real robotics component compared with the closest ROS 2 approach?
    two placements on their own terms. For any speed claim against same-process
    plugin composition, measure a direct `pluginlib` call with the same work.
    Pin revisions, record the RMW and placement, and report tail latency,
-   delivered work, and CPU together. [Saved native result](../../../../../full-results/report.md#L11) ·
-   [Saved C++ subprocess result](../../../../../full-results/report.md#L469) ·
-   [Saved mixed-language result](../../../../../full-results/report.md#L3693) ·
+   delivered work, and CPU together. In the archived `full-results/report.md`,
+   the native, C++ subprocess and mixed-language tables start on lines 11,
+   469 and 3693, respectively.
    [Benchmark scope](../benchmarks/communication.md)
 
 The result to look for is a representative change for which the RPP workflow
@@ -532,7 +529,7 @@ sensor profiles, or between pose and path control?
    shared. Exercise a compatible layout change and one incompatible declared
    frame at the binding boundary. Compare with a standard `Odometry` input and
    explicit validation in an equivalent ROS 2 pipeline.
-   [Jetski localization profiles](../../../../jetski/README.md#L76) ·
+   [Jetski localization profiles](https://github.com/coe-marble/jetski/blob/00c3202e7bd40c76ad3c7f8547ff2d7b04c2ce3e/README.md?plain=1#L76) ·
    [RPP control execution](../interfaces/control/control-stack-and-message-map.md)
 2. **Verify that reuse preserves useful robot behavior.** Use the existing
    simulator and available representative bags. For localization, compare
@@ -545,10 +542,10 @@ sensor profiles, or between pose and path control?
    to the Nav2 controller and align tuning for a controller comparison. The
    saved localization data show close agreement and higher process CPU for RPP
    in all four reported cases. Any claim of lower CPU needs new evidence.
-   [Jetski action routing](../../../../jetski/launch/navigation.launch.py#L65) ·
-   [Localization results](../../../../rpp_libraries/rpp_localization/test/results/report.md) ·
-   [Jetski simulation](../../../../jetski/README.md#L252) ·
-   [Existing control metrics](../../../../rpp_libraries/rpp_control/README.md#L96)
+   [Jetski action routing](https://github.com/coe-marble/jetski/blob/00c3202e7bd40c76ad3c7f8547ff2d7b04c2ce3e/launch/navigation.launch.py#L65) ·
+   [Localization results](https://github.com/coe-marble/rpp_localization/blob/b16b8cc08f44c5be76d46e197ee739d7ef6d0656/test/results/report.md) ·
+   [Jetski simulation](https://github.com/coe-marble/jetski/blob/00c3202e7bd40c76ad3c7f8547ff2d7b04c2ce3e/README.md?plain=1#L252) ·
+   [Existing control metrics](https://github.com/coe-marble/rpp_control/blob/a46adacad0249533d278248c12d3196d89cbfc02/README.md#runtime-benchmarks)
 
 The second paper needs an independent system-level result, such as demonstrable
 reuse across deployments with quantified correctness and timing trade-offs.

@@ -1,7 +1,7 @@
 # Runtime replacement in simulation
 
 Measure the time between useful outputs when a managed RPP instance changes.
-The [fixture](../../../src/rpp_demos/benchmarks/replacement/) uses the concurrent
+The [fixture](../../../src/rpp_demos/benchmarks/replacement/cpp/worker.cpp) uses the concurrent
 C++ script runtime, generated adapters and saved components. A lifecycle owner
 controls one exclusive option slot. Two periodic threads call the selected
 controller and an independent native sibling through RPP guards. Only the PI
@@ -191,11 +191,11 @@ fixture leaves the exclusive slot unavailable and records the outcome. It
 does not force a second owner into the slot.
 
 The PI fixture transfers application-supplied integral state. In the ROS control
-path, [begin_slot_operation](../../../../rpp_libraries/rpp_control/src/ros/control_script_node.cpp#L673)
+path, [begin_slot_operation](https://github.com/coe-marble/rpp_control/blob/a46adacad0249533d278248c12d3196d89cbfc02/src/ros/control_script_node.cpp#L673)
 pauses the worker and publishes a safe command.
-[clear_outputs](../../../../rpp_libraries/rpp_control/include/rpp_control/detail/control_script_execution.hpp#L319)
+[clear_outputs](https://github.com/coe-marble/rpp_control/blob/a46adacad0249533d278248c12d3196d89cbfc02/include/rpp_control/detail/control_script_execution.hpp#L319)
 clears realized feedback before the
-[default handover factory](../../../../rpp_libraries/rpp_control/src/ros/control_script_node.cpp#L523)
+[default handover factory](https://github.com/coe-marble/rpp_control/blob/a46adacad0249533d278248c12d3196d89cbfc02/src/ros/control_script_node.cpp#L523-L544)
 checks for previous control. Auxiliary history may transfer while previous
 realized control is absent. This benchmark does not change that path. Establishing
 actuator continuity requires a separate trace of safe commands, feedback validity,

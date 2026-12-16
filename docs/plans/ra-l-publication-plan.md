@@ -76,8 +76,8 @@ on its control interface before preparing handover. Clearing outputs
 invalidates feedback before the factory can include it in `previousControl`.
 Plugin history can still transfer. Record both the driver-facing command and
 the available actuator feedback during the switch.
-[Control switch implementation](../../../../rpp_libraries/rpp_control/src/ros/control_script_node.cpp#L670) ·
-[Output clearing](../../../../rpp_libraries/rpp_control/include/rpp_control/detail/control_script_execution.hpp#L319)
+[Control switch implementation](https://github.com/coe-marble/rpp_control/blob/a46adacad0249533d278248c12d3196d89cbfc02/src/ros/control_script_node.cpp#L673) ·
+[Output clearing](https://github.com/coe-marble/rpp_control/blob/a46adacad0249533d278248c12d3196d89cbfc02/include/rpp_control/detail/control_script_execution.hpp#L319)
 
 **Submission gate.** The same application loop must complete both placements
 and demonstrate the contracted state transfer. Show a concrete integration
@@ -106,7 +106,7 @@ Under Delayed Sensing*
 | Feature to highlight | Why it matters | Closest comparison |
 | --- | --- | --- |
 | **Live estimator plus spare replay instance** | The worker can keep processing current events while the spare rewinds and catches up. The worker adopts the repaired estimator at a boundary where both have consumed the same event sequence. This can trade spare capacity and correction delay for a more regular live path. | `robot_localization` already rewinds and reprocesses lagged measurements. PX4 EKF2 uses a delayed fusion horizon with an output predictor. GTSAM offers fixed-lag factor-graph smoothing. Use `robot_localization` as the external timing baseline and RPP inline replay to isolate the architecture. [RPP replay design](../interfaces/estimation/generic-estimation-and-localization.md#late-measurement-replay) · [`robot_localization` smoothing](https://github.com/cra-ros-pkg/robot_localization/blob/rolling-devel/doc/state_estimation_nodes.rst) · [PX4 EKF2](https://docs.px4.io/main/en/advanced_config/tuning_the_ecl_ekf#overview) · [GTSAM fixed lag](https://borglab.github.io/gtsam/fixedlagsmoother/) |
-| **An estimator/model contract with configured dimensions** | EKF and UKF consume a configured model and measurement layouts. Compare how a new model fits the same estimator runner and control interface. | `robot_localization` supports EKF and UKF with a defined 15-state navigation vector and configurable sensor inputs. RPP's bundled navigation model also uses 15 states. A different state width requires a separate model demonstration. [RPP estimation interfaces](../interfaces/estimation/generic-estimation-and-localization.md#what-the-estimator-and-model-each-do) · [Bundled navigation model](../../../../rpp_libraries/rpp_localization/plugins/models/navigation_model.hpp#L40) · [`robot_localization` state definition](https://github.com/cra-ros-pkg/robot_localization/blob/rolling-devel/include/robot_localization/filter_common.hpp) |
+| **An estimator/model contract with configured dimensions** | EKF and UKF consume a configured model and measurement layouts. Compare how a new model fits the same estimator runner and control interface. | `robot_localization` supports EKF and UKF with a defined 15-state navigation vector and configurable sensor inputs. RPP's bundled navigation model also uses 15 states. A different state width requires a separate model demonstration. [RPP estimation interfaces](../interfaces/estimation/generic-estimation-and-localization.md#what-the-estimator-and-model-each-do) · [Bundled navigation model](https://github.com/coe-marble/rpp_localization/blob/b16b8cc08f44c5be76d46e197ee739d7ef6d0656/plugins/models/navigation_model.hpp#L40) · [`robot_localization` state definition](https://github.com/cra-ros-pkg/robot_localization/blob/rolling-devel/include/robot_localization/filter_common.hpp) |
 | **Checked signal layouts from state through allocation** | Configuration matches quantity, frame, resource, and size and prepares gather routes. The control cascade can use a planar projection from different estimators. The allocator maps limited actuator output back to realized control for the next controller tick. Coordinate conversion still requires the appropriate adapter. | A ROS 2 stack can reuse a stable `Odometry` interface, TF conversions, Nav2's controller plugins, and `ros2_control` chainable interfaces with resource claims. Measure where RPP removes projection or binding work and where both stacks change configuration only. [RPP signal routing](../interfaces/shared-bind-and-runtime.md#routes-and-limits) · [RPP control loop](../interfaces/control/control-stack-and-message-map.md#control-loop) · [Nav2 controller server](https://docs.nav2.org/rolling/configuration_and_development/configuration_guide/core_servers/controller_server/) · [Controller chaining](https://control.ros.org/lyrical/doc/ros2_control/controller_manager/doc/controller_chaining.html) |
 
 Lead with the worker/executor architecture and its consequences at the
@@ -117,8 +117,8 @@ related work. The saved Jackal and AR.Drone bags show agreement with
 `robot_localization` alongside higher process CPU and peak RSS. The stock Jetski
 profiles have replay disabled.
 [Dual-rate filtering](https://elib.dlr.de/91228/1/Computationally%20Distributed%20Real-Time%20Dual%20Rate%20Kalman%20Filter.pdf) ·
-[Localization results](../../../../rpp_libraries/rpp_localization/test/results/report.md) ·
-[Jetski localization](../../../../jetski/README.md#L76)
+[Localization results](https://github.com/coe-marble/rpp_localization/blob/b16b8cc08f44c5be76d46e197ee739d7ef6d0656/test/results/report.md) ·
+[Jetski localization](https://github.com/coe-marble/jetski/blob/00c3202e7bd40c76ad3c7f8547ff2d7b04c2ce3e/README.md?plain=1#L76)
 
 ### Experiments
 
@@ -130,8 +130,8 @@ profiles have replay disabled.
    on a later stamp and how long that takes. Log both the estimate stamp and the
    newest fused acquisition times per sensor. A prediction can advance the
    estimate's timestamp without incorporating newer observations.
-   [Navigation projection](../../../../rpp_libraries/rpp_localization/src/ros/navigation_interface.cpp#L271) ·
-   [Control input acceptance](../../../../rpp_libraries/rpp_control/src/ros/control_script_node.cpp#L211)
+   [Navigation projection](https://github.com/coe-marble/rpp_localization/blob/b16b8cc08f44c5be76d46e197ee739d7ef6d0656/src/ros/navigation_interface.cpp#L271) ·
+   [Control input acceptance](https://github.com/coe-marble/rpp_control/blob/a46adacad0249533d278248c12d3196d89cbfc02/src/ros/control_script_node.cpp#L211)
 2. **Isolate replay with identical recorded inputs.** Compare the RPP EKF with
    inline and background replay, and `robot_localization` EKF with smoothing
    enabled. Match frames, sensor masks, rates, initialization, covariances,
@@ -147,7 +147,7 @@ profiles have replay disabled.
    gaps, catch-up time, process CPU, and peak RSS. If timing is close under the
    nominal workload, use one repeatable load condition representative of the
    target computer. Record the load and keep it matched across arms.
-   [Existing localization comparison](../../../../rpp_libraries/rpp_localization/test/robot_localization_parity/README.md)
+   [Existing localization comparison](https://github.com/coe-marble/rpp_localization/blob/b16b8cc08f44c5be76d46e197ee739d7ef6d0656/test/robot_localization_parity/README.md)
 3. **Measure the effect in closed loop.** In MORE, run a straight–turn–straight
    path at the Jetski control rate of 20 Hz. Inject the same delay schedule at
    turn entry with timely IMU input. Match initial conditions, sensor models,
@@ -161,8 +161,8 @@ profiles have replay disabled.
    ticks. Measure cross-track RMS and peak error against simulator truth,
    command gaps, dropped corrections, and process CPU and memory. Repeat one
    representative maneuver on the vehicle if access permits and report which
-   outcomes were observed there. [Jetski simulation](../../../../jetski/README.md#L252) ·
-   [Jetski control rate](../../../../jetski/launch/control.launch.py#L80)
+   outcomes were observed there. [Jetski simulation](https://github.com/coe-marble/jetski/blob/00c3202e7bd40c76ad3c7f8547ff2d7b04c2ce3e/README.md?plain=1#L252) ·
+   [Jetski control rate](https://github.com/coe-marble/jetski/blob/00c3202e7bd40c76ad3c7f8547ff2d7b04c2ce3e/launch/control.launch.py#L80)
 4. **Demonstrate reuse with a concrete model change.** Keep the control script,
    controller and allocator, and use the same planar projection across the
    existing hardware and simulation sensor configurations. Record the model,
@@ -173,8 +173,8 @@ profiles have replay disabled.
    control changes. In a deterministic binding check, reorder equivalent source
    fields and verify the same input to control. Submit one wrong declared frame
    and one missing required field and record what the RPP and explicitly
-   validated ROS configurations diagnose. [Jetski estimator configurations](../../../../jetski/.rppws/script_descriptions/linked_navigation_estimation.json#L11) ·
-   [Control projection requirements](../../../../rpp_libraries/rpp_localization/src/ros/navigation_interface.cpp#L190)
+   validated ROS configurations diagnose. [Jetski estimator configurations](https://github.com/coe-marble/jetski/blob/00c3202e7bd40c76ad3c7f8547ff2d7b04c2ce3e/.rppws/script_descriptions/linked_navigation_estimation.json#L11) ·
+   [Control projection requirements](https://github.com/coe-marble/rpp_localization/blob/b16b8cc08f44c5be76d46e197ee739d7ef6d0656/src/ros/navigation_interface.cpp#L190)
 
 Background replay runs on the ROS executor and can group several late fixes in
 one rewind. Use the isolated-fix case and replay work counters to help interpret
@@ -183,8 +183,8 @@ alone needs a comparison with equivalent batching. `replay_events_per_tick`
 limits queued events per callback. Reprocessing the retained history adds work,
 and the executor also publishes estimates. Measure callback wall time and
 publication gaps under load before claiming a timing bound.
-[Replay service](../../../../rpp_libraries/rpp_localization/src/ros/estimator_script_node.cpp#L500) ·
-[History reprocessing](../../../../rpp_libraries/rpp_localization/include/rpp_localization/estimation/replay.hpp#L198)
+[Replay service](https://github.com/coe-marble/rpp_localization/blob/b16b8cc08f44c5be76d46e197ee739d7ef6d0656/src/ros/estimator_script_node.cpp#L500) ·
+[History reprocessing](https://github.com/coe-marble/rpp_localization/blob/b16b8cc08f44c5be76d46e197ee739d7ef6d0656/include/rpp_localization/estimation/replay.hpp#L198)
 
 **Submission gate.** Background replay must improve a control-facing metric
 over inline replay by a practically meaningful amount. Against
@@ -200,7 +200,7 @@ hold the application submission until there is an independently defensible resul
 | Milestone | Deliverable and completion check |
 | --- | --- |
 | **Freeze the baselines** | A manifest pins the integration repo, runtime, generator, application libraries, ROS packages and middleware, compiler flags, image, and experiment configuration. Choose the PI fixture and one Jetski maneuver. |
-| **Collect two pilot traces** | Show one native-to-mixed-language PI replacement and one late fix reaching the consumer. Use them to check the instruments and choose deadlines, tolerances, a smallest worthwhile effect, and a repeat count before final collection. Jetski's 20 Hz loop provides a 50 ms unit for interpreting control interruptions. [Jetski control rate](../../../../jetski/launch/control.launch.py#L80) |
+| **Collect two pilot traces** | Show one native-to-mixed-language PI replacement and one late fix reaching the consumer. Use them to check the instruments and choose deadlines, tolerances, a smallest worthwhile effect, and a repeat count before final collection. Jetski's 20 Hz loop provides a 50 ms unit for interpreting control interruptions. [Jetski control rate](https://github.com/coe-marble/jetski/blob/00c3202e7bd40c76ad3c7f8547ff2d7b04c2ce3e/launch/control.launch.py#L80) |
 | **Run paired final comparisons** | Replay the same seeds or recorded inputs across arms, vary run order, and include all failures and timeouts. Report paired effect sizes and their uncertainty across independent runs or maneuvers. Treat estimates too imprecise to distinguish a worthwhile effect as inconclusive. Use ROS time for sensor age and monotonic time for elapsed execution. |
 | **Reproduce and draft** | Reproduce each paper's principal result from a pinned, shareable artifact. The core letter gets the component architecture and switch trace. The second gets the sensor-to-actuator architecture and paired delay/trajectory results. Include each paper's own methods, baselines, limits, and results in its six-page draft. Cite and disclose the companion manuscript. [RA-L author instructions](https://www.ieee-ras.org/publications/ra-l/ra-l-information-for-authors/) · [IEEE submission policy](https://journals.ieeeauthorcenter.ieee.org/become-an-ieee-journal-author/publishing-ethics/guidelines-and-policies/submission-and-peer-review-policies/) |
 
