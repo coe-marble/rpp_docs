@@ -1,9 +1,8 @@
-# RPP and ROS communication benchmarks
+# RPP and ROS 2 communication benchmarks
 
-Compare two RPP [plugins][glossary-plugin] coordinated by a script with two ROS 2 nodes. Each
-exchange sends a sequence number and a byte payload, then echoes the complete
-payload. Timings use the sender's monotonic clock and report round trips.
-The matrix covers all three default workloads with five repetitions per case.
+Use these experiments to measure complete application paths on one Linux host.
+Use the [execution suite](execution.md) for native dispatch, guarded access,
+component hierarchy scaling and mixed-language pipelines.
 
 | Case | Source | Responder | Placement |
 | --- | --- | --- | --- |
@@ -14,37 +13,26 @@ The matrix covers all three default workloads with five repetitions per case.
 | `cpp_to_python` | C++ | Python | Two processes |
 | `python_to_cpp` | Python | C++ | Two processes |
 
-RPP native cases load both endpoint plugins into a script runtime. The script
-passes the source plugin's output to the responder. Native dispatch operates
-on the language's generated objects and performs no RPC serialization. RPP
-subprocess cases keep the source plugin in that script and use the normal
-Cap'n Proto RPC adapter and [component][glossary-component] server for the responder over loopback
-TCP. The benchmark server launchers use the public host API with per-call
-debug logging disabled.
+## Choose the comparison
 
-ROS native C++ uses two nodes in a single-threaded executor with
-`use_intra_process_comms(true)` and ownership-transferring publication. Python
-uses two `rclpy` nodes in one single-threaded executor; this does not claim the
-same optimization as C++ intra-process delivery. Separate-process cases use
-the selected RMW's transport, which can include shared memory. Keep the RMW
-and its configuration constant when comparing runs. See the upstream
-[ROS intra-process demo](https://github.com/ros2/demos/tree/humble/intra_process_demo)
-and [QoS design](https://design.ros2.org/articles/qos).
+| Question | RPP | ROS 2 |
+| --- | --- | --- |
+| What does same-process execution cost? | A script calls two native plugins directly | Two nodes in a single-threaded executor, using a service or topic echo |
+| What does synchronous cross-process request/reply cost? | Cap’n Proto RPC over loopback TCP | Typed Echo service with matching request and response fields |
+| How does a reliable topic echo compare? | The same synchronous baseline | Request and reply topics, volatile, reliable, keep-last 64 |
+| How does a sensor stream behave? | No one-way endpoint in this suite | Independent publisher and subscriber, with reliable or sensor QoS |
 
-A subprocess is a real separate OS process with its own PID and address space.
-Here both endpoints run on the same host. RPP's responder is a child of the
-source worker; the ROS endpoints are separate workers launched by the runner.
-CPU accounting includes both endpoints in either arrangement. Reports show
-the observed OS process count, and JSON retains individual process IDs.
-New runs also record their parent process IDs.
+The reliable workloads have one request outstanding. Both legs carry a
+`uint64` sequence and the same byte payload. ROS services use the default
+reliable, volatile depth-10 profile. The native C++ topic echo transfers
+ownership within the process. Python nodes and services use the ROS middleware.
+The separate ROS processes use the selected RMW, which can choose its own
+transport. Keep the RMW and its configuration fixed across repetitions.
 
-The comparison matches application payload, requested exchange rate, echo
-semantics, warmup, and measurement duration. It compares the requested RPP
-and ROS architectures. A direct native plugin call and an executor-driven
-ROS message exchange have different scheduling and allocation costs. Across
-processes, reliable Cap'n Proto RPC over TCP and ROS messaging through an RMW
-can use different transport and delivery mechanisms. A serialization-only
-or identical-transport comparison would need a separate benchmark.
+Only the cross-process service comparison closely matches the RPC interaction.
+Native calls and executor callbacks do different work. These experiments
+cannot isolate DDS overhead, prove end-to-end zero copying, or establish
+a general framework speed advantage.
 
 ## Prerequisites
 
@@ -57,7 +45,7 @@ version. The C++ drivers and registered plugins should use Release builds.
 The commands below use the development image workspace at
 `/workspaces/rpp/ros2_ws`. Substitute your current checkout and overlay paths
 when running on the host. Activate your normal RPP Python
-environment as well if it is a virtual environment; it must have access to
+environment as well if it is a virtual environment. It needs access to
 the sourced ROS Python packages.
 
 ## Prepare and build once
@@ -67,7 +55,7 @@ From `/workspaces/rpp/ros2_ws/src/rpp_dev`:
 ```bash
 source /opt/ros/lyrical/setup.bash
 source /workspaces/rpp/ros2_ws/install/setup.bash
-export RPP_BENCH_ROOT="$HOME/.cache/rpp-communication"
+export RPP_BENCH_ROOT="$HOME/.cache/rpp-communication-v2"
 
 python3 src/rpp_demos/benchmarks/communication/prepare.py \
   --state "$RPP_BENCH_ROOT/state"
@@ -86,8 +74,7 @@ source "$RPP_BENCH_ROOT/install/setup.bash"
 `prepare.py` explicitly generates and compiles registered RPP interfaces and
 plugins. It creates a new state directory, copies the example library, and
 creates isolated script/workspace configurations. It does not modify your
-regular RPP home. If the state directory already exists, reuse it; preparation
-refuses to overwrite it. After changing the contract or plugins, prepare a
+regular RPP home. Preparation refuses to overwrite an existing state. After changing the contract or plugins, prepare a
 new state directory and rebuild the C++ driver against that state's headers.
 `--cpp-core /path/to/lib` can select the RPP shared library directory explicitly.
 
@@ -104,189 +91,222 @@ colcon --log-base "$RPP_BENCH_ROOT/runtime-log" build \
 source "$RPP_BENCH_ROOT/runtime-install/setup.bash"
 ```
 
-## Start with one short comparison
+Rebuild the benchmark package and source the new installation for the
+`Echo.srv` interface and version 2 worker protocol. Existing generated adapters
+also need to include the [RPC lifetime fix](../component_connection.md#c-rpc-result-lifetime).
+The runner checks worker metadata before opening the timed window.
 
-This runs the Python native case in RPP and ROS, including warmup:
+## Run the full sequence
 
-```bash
-python3 src/rpp_demos/benchmarks/communication/run.py \
-  --state "$RPP_BENCH_ROOT/state" \
-  --output "$RPP_BENCH_ROOT/quick-results" \
-  --case python_native --profile small_fast \
-  --duration 3 --warmup 1 --repeats 1
-```
-
-Output directories must be new. Keep completed result directories for comparing
-changes. To inspect the planned cases without launching endpoints, add `--plan`.
-
-## Run the complete matrix
+From `/workspaces/rpp/ros2_ws/src/rpp_dev`, start setup and the suite with
+one command. The manual preparation steps above are optional.
 
 ```bash
-python3 src/rpp_demos/benchmarks/communication/run.py \
-  --state "$RPP_BENCH_ROOT/state" \
-  --output "$RPP_BENCH_ROOT/full-results"
+bash src/rpp_demos/benchmarks/communication/run_all.sh
 ```
 
-The default matrix is 270 runs: one RPP baseline plus two ROS QoS modes, across
-six arrangements, three profiles, and five repetitions. Each run has two seconds
-of warmup and ten seconds of measurement, plus startup and cleanup. Cases are
-shuffled with a recorded seed to reduce ordering bias. Defaults in
-[profiles.json](https://github.com/coe-marble/rpp_demos/blob/develop/benchmarks/communication/profiles.json) are:
+The launcher uses `$HOME/.cache/rpp-communication-v2` independently of
+`BENCH_ROOT`. Supply `--root /path/to/communication-root` for a different
+cache. It runs `communication/setup.sh` to prepare missing state and build
+the benchmark incrementally, then sources the installation. For setup alone
+run `bash src/rpp_demos/benchmarks/communication/setup.sh`. See the
+[common launcher guide](README.md#run-the-four-rpp-demos-suites).
 
-| Profile | Payload bytes per message | Target exchanges per second |
-| --- | --- | --- |
-| `small_fast` | 64 | 10000 |
-| `medium` | 1048576 | 100 |
-| `large_slow` | 10485760 | 30 |
+| Phase | Workload | Default runs |
+| --- | --- | ---: |
+| Quick | All six arrangements, 1 MiB at 30 Hz, both buffer policies | 36 |
+| D1 | Original three workloads, RPP, ROS service and topic echo | 540 |
+| D2 | Nine sizes at 30 Hz across four process pairs, RPC and service | 720 |
+| D3 | 1 MiB at 10, 30, 60, 100, 200 and 400 Hz, RPC and service | 480 |
+| D4 | Reused and fresh C++ sender buffers at 1 and 10 MiB | 360 |
+| D5 | Python reply bytes and views, ROS service and topic echo | 160 |
+| D6 | One-way reliable and sensor ROS streams, 1 and 10 MiB | 160 |
 
-Select frameworks with `--backend rpp` or `--backend ros2`, arrangements with
-`--case cpp_native cpp_subprocess`, and profiles with
-`--profile small_fast medium large_slow`. Supply your own size/rate map using
-`--profiles /path/to/profiles.json` with the same structure as the checked-in
-file. Each successful exchange contains two messages: request and full echo.
+Quick uses one repetition with 1 s warmup and 2 s measurement. D1–D6 use
+ten repetitions with 2 s warmup and 10 s measurement. Plan for at least
+8 h 26 min including the default pauses, plus worker startup, discovery,
+shutdown and reporting. Run one sequence at a time on an otherwise idle host.
 
-The large-frame profile uses 10 MiB (10,485,760 payload bytes) at 30 requested
-exchanges per second, with a full-size reply. This is 300 MiB/s of payload in
-each direction if the requested rate is sustained. Select that workload alone
-with `--profile large_slow`. To lower the rate without editing JSON, add
-`--rate-hz 15` (or another positive rate). Overrides apply to every selected
-profile and are saved in case metadata and reports.
+The launcher pauses 60 s after quick and between experiments. Within an
+experiment it pauses 15 s after each complete randomized repetition except
+the last. All workers have exited before each pause. This keeps the idle
+intervals outside CPU and timing samples. A fixed pause gives the host time
+to cool but does not guarantee a particular temperature. Set either delay to
+zero to disable it. Calling `run.py` directly defaults to no block cooldown.
 
 ```bash
-python3 src/rpp_demos/benchmarks/communication/run.py \
-  --state "$RPP_BENCH_ROOT/state" \
-  --output "$RPP_BENCH_ROOT/large-frame-results" \
-  --profile large_slow --rate-hz 30
+launcher=src/rpp_demos/benchmarks/communication/run_all.sh
+bash "$launcher" --dry-run
+bash "$launcher" --quick-only
+bash "$launcher" --cooldown 120 --block-cooldown 30 --through D5
+bash "$launcher" --from D3 --through D4 --repeats 5
 ```
 
-## Regenerate adapters after the C++ response lifetime fix
+Every launch reserves `results`, `results (2)`, `results (3)` and so on in
+the communication root. `sequence.log` records commands, pauses and progress.
+Each phase has its own console log and results directory. A nonzero runner
+exit stops the sequence. Inspect the phase log and `failures.json` before
+restarting. For example, `--from D3` runs quick again and starts D3 from its
+first repetition, leaving all earlier outputs intact.
 
-Earlier generated C++ RPC clients returned a struct reader borrowed from a
-local response. That response was destroyed as the method returned, leaving
-the result dangling. The 1 MiB C++-sender subprocess cases in the saved results
-exited with `SIGSEGV`; this lifetime defect is consistent with those crashes.
-Smaller calls could also appear to succeed while reading invalid memory.
+## Plan and run an individual experiment
 
-Current generated views retain the original response. See
-[RPC result lifetime](../component_connection.md#c-rpc-result-lifetime) for
-ownership, thread affinity, and shutdown rules. Acquiring the fix requires
-fresh registration and a rebuild because generated adapters are compiled into
-shared libraries.
-
-Use a new state directory with the updated registrator:
+The default matrix consists of 270 runs across six arrangements, three
+profiles, five repetitions and three methods. Each repetition contains all
+conditions in shuffled order. The default seed is 17. Each run has two seconds
+of warmup and a ten-second measurement window. Existing output names receive
+a numbered suffix. Add `--plan` to inspect the matrix without launching
+workers or requiring prepared state.
 
 ```bash
-python3 src/rpp_demos/benchmarks/communication/prepare.py \
-  --state "$RPP_BENCH_ROOT/state-v2"
+bench=src/rpp_demos/benchmarks/communication
+python3 "$bench/run.py" --state "$RPP_BENCH_ROOT/state" \
+  --output "$RPP_BENCH_ROOT/quick" --case python_native \
+  --profile small_fast --duration 3 --warmup 1 --repeats 1
+
+python3 "$bench/run.py" --state "$RPP_BENCH_ROOT/state" \
+  --output "$RPP_BENCH_ROOT/reliable" --buffer-policy reuse fresh --repeats 10
 ```
 
-Rerun the build command above with
-`-DRPP_BENCH_HOME="$RPP_BENCH_ROOT/state-v2/home"`, source that installation,
-and run benchmarks using `--state "$RPP_BENCH_ROOT/state-v2"` and a new results
-directory. Old samples remain historical measurements; regenerating a report
-cannot apply a runtime fix or add measurements for the new 10 MiB workload.
-The crash fix has not been verified by rerunning the benchmark.
+| Default profile | Payload per leg | Target Hz |
+| --- | ---: | ---: |
+| `small_fast` | 64 B | 10000 |
+| `medium` | 1 MiB | 100 |
+| `large_slow` | 10 MiB | 30 |
 
-Both language implementations now bind the received payload once per response
-and reuse it for validation in RPP and ROS. Python therefore materializes a
-remote Data field once instead of repeatedly reading it; C++ holds one reader
-or reference. This describes application-level validation access, not the
-number of copies made internally by an adapter or transport.
+The defaults change size and frequency together. To study size, use
+`sweep.json`, which spans 64 B to 10 MiB at 30 Hz. To study frequency, select
+one size and pass several rates. Combining both options crosses the two axes.
+For example, the following commands isolate payload size in both mixed
+directions and frequency at 1 MiB.
 
-Every matrix runs these ROS QoS modes by default: `reliable` (reliable, volatile,
-keep-last 64) and `sensor` (the ROS SensorDataQoS profile: best-effort, volatile,
-keep-last 5). Restrict a run with `--ros-qos reliable` or `--ros-qos sensor`.
-Cap'n Proto RPC remains reliable; the selected ROS mode and resolved QoS values
-are recorded in every case configuration. `--cpp-rpp` and `--cpp-ros` accept
-explicit executable paths.
+```bash
+python3 "$bench/run.py" --state "$RPP_BENCH_ROOT/state" \
+  --output "$RPP_BENCH_ROOT/size" --profiles "$bench/sweep.json" \
+  --case python_to_cpp cpp_to_python --ros-protocol service --repeats 10
 
-## Results and interpretation
+python3 "$bench/run.py" --state "$RPP_BENCH_ROOT/state" \
+  --output "$RPP_BENCH_ROOT/rate" --profile medium --rate-hz 10 30 60 100 \
+  --case python_to_cpp cpp_to_python --ros-protocol service --repeats 10
+```
 
-Open `report.html` for a compact card layout, grouped first by commanded
-workload and then by language pair and process placement. Each workload heading
-shows payload size, requested exchange frequency, and measurement/warmup
-duration. Every card has just three columns: metric, RPP, and ROS. It shows
-completed runs, mean and worst RTT, achieved rate, completed load, payload
-bandwidth, and CPU. `report.md` contains the same layout in Markdown.
+Use `--backend rpp` or `--backend ros2` to select one framework.
+`--ros-protocol service topics` is the reliable default. The baseline runs
+once per condition, even if both ROS mechanisms are selected. Explicit binary
+paths can be supplied with `--cpp-rpp` and `--cpp-ros`.
 
-Individual runs, percentile latencies, serialized sizes, process counts,
-timeouts, missed slots, failures, and detailed metadata are expandable inside
-each card. Summary averages use summed counters across completed runs. Mean
-RTT is weighted by successful exchange count. The mean is shown as
-`mean ± SD`, using sample standard deviation (n−1 denominator). Summary SD
-pools within-run and between-run variation across completed runs; it is not
-the average of their SDs, a standard error, or a confidence interval. Worst RTT is the maximum across
-all completed runs and is never averaged. Failed or missing runs remain
-visible in the completed-run count. Exact per-run scenario metadata and paired
-results are in `comparison.json`.
+### Match application buffer ownership
 
-Bold marks the numerically better observed metric, with ties left unmarked.
-It does not establish statistical significance. CPU percentage is only
-highlighted when achieved rates differ by at most 5%; otherwise, lower CPU
-could reflect less delivered work. CPU microseconds per successful exchange
-is also reported. Failed planned cases remain visible without a fabricated
-comparison winner; incomplete repetition sets receive no summary winner
-highlighting. `summary.csv` provides one row per run;
-`summary.json` retains full distributions and per-process CPU details.
-Each case also contains `samples.csv`, its configuration, exact commands,
-endpoint logs, phase timings, and its summary. `environment.json` records
-platform, affinity, Python and package versions, ROS/RMW configuration, and
-the demos commit. `failures.json` preserves failed cases; the runner exits
-unsuccessfully if any case fails or has no successful measured replies.
+- `reuse` prepares the packet before timing. The C++ intra-process ROS topic
+  sender moves its packet and checks that both the message and storage pointers
+  return unchanged. The separate-process sender publishes by const reference.
+  RPP passes a reader. Transport and adapter allocations remain in scope.
+- `fresh` allocates a new application packet and fills its payload with
+  `0x5a` inside each timed operation for both frameworks. These results have
+  their own tables.
+- Preflight checks the entire payload. Timed replies check sequence, length,
+  first and last byte. The work represents echoing a buffer. Image processing
+  would require a separate workload.
 
-| Measurement | Definition |
+For a separate diagnostic, add `--include-python-view` to a run containing a
+remote RPP Python sender. It keeps the standard bytes path and adds a
+separate RPP column using a read-only reply view. Keep the same pycapnp
+version for both. [pycapnp 2.3.0](https://pypi.org/project/pycapnp/2.3.0/)
+fixed a leak in `get_data_as_view()`, so this diagnostic requires that version
+or later. A difference measures the effect of reply access in this workload.
+
+### Measure streams separately
+
+```bash
+python3 "$bench/run.py" --backend ros2 --ros-protocol stream \
+  --ros-qos reliable sensor --case cpp_subprocess python_to_cpp \
+  --profile large_slow --output "$RPP_BENCH_ROOT/streams" --repeats 10
+```
+
+`--ros-qos sensor` alone selects a one-way best-effort stream with depth five
+and volatile durability. The publisher waits only for discovery and preflight.
+There is no per-frame reply wait. Publishing can still block under middleware
+backpressure. Native C++ stream reuse can incur an internal copy because
+ownership never returns to the sender.
+
+A receiver thread records callback entry times using the same host monotonic
+clock. Probe sequence zero and warmup sequences with the high bit set are
+excluded. Measured sequences start at one. `received.csv` records arrivals.
+Only the first arrival per published sequence through the cutoff counts.
+The cutoff is the source window end plus `--drain`, default 0.2 s. A missing
+frame could have arrived after the cutoff. The report separates these frames
+from skipped releases, duplicates, out-of-order deliveries and arrivals later
+than one period. A missed probe is visible even if later frames arrive.
+
+## Interpret the results
+
+The schedule starts at index zero and excludes the window end. Each release
+is calculated from the origin. At 30 Hz over ten seconds there are 300
+intended releases. Workers skip expired releases and avoid catch-up bursts.
+
+| Metric | Definition |
 | --- | --- |
-| Payload size | Application byte array length, excluding the sequence field |
-| Serialized message size | One standalone Packet: unpacked Cap'n Proto framing or ROS serialized CDR |
-| RTT | Before source dispatch/publication through reply handling and sequence/size/boundary validation |
-| Time statistics | Minimum, mean, p50, p95, p99, p99.9, and maximum observed successful RTT |
-| Scheduled RTT | Completion minus the attempted exchange's scheduled release |
-| Send lateness | Actual release minus scheduled release |
-| Achieved rate | Successful round trips divided by measured wall time |
-| Application bandwidth | Successful request and reply payload bytes per second, summed across both directions |
-| Serialized equivalent bandwidth | Successful exchanges times twice the standalone serialized message size per second |
-| CPU usage | User plus system CPU across both endpoint process trees; 100 percent equals one CPU core |
+| Requested Hz | Commanded release frequency |
+| Offered Hz | Actual attempts divided by the full source window, including overruns |
+| Delivered Hz | Successful replies or unique arrivals divided by elapsed time, including stream drain |
+| Completed load | Deliveries divided by intended releases, including skipped slots |
+| Within one period | Deliveries by scheduled release plus one period, divided by intended releases |
+| RTT | Start of source work through returned payload validation |
+| One-way age | Start of source work to first receiver callback entry |
+| Scheduled latency | Completion or callback entry minus the scheduled release |
+| Logical payload volume | Successful payload bytes per second, both legs for replies and one for streams |
+| CPU per delivery | Total endpoint CPU time across measured runs divided by successful deliveries |
 
-Serialized equivalent bandwidth describes message volume. It does not include
-RPC envelopes, DDS metadata, retransmissions, TCP/IP headers, or memory copies,
-and does not claim actual NIC bandwidth. Native RPP performs no wire transfer;
-its standalone serialized size is provided for comparison. Failed or timed-out
-traffic does not count toward successful application bandwidth.
+The reply budget `--reply-timeout` defaults to two seconds and applies equally
+to RPP and ROS reliable calls. It scores elapsed time after completion. A
+late reply remains in the observed latency distribution and counts as a
+budget miss. Neither side cancels a call when the budget expires.
+`--watchdog-slack` bounds stalls beyond the measurement window. An aborted
+run without a complete trace is reported separately. An exported run with
+zero deliveries contributes its full exposure, attempts, scheduling misses
+and CPU time. Such runs also set a nonzero runner exit status.
 
-CPU snapshots bracket only the steady-state measurement phase. They include
-the source, responder, RPC executor threads, and component subprocesses.
-The runner and any external middleware daemons are excluded. Snapshots use
-Linux process CPU ticks; their resolution and slightly wider sampling window
-are recorded. If the endpoint process tree changes between snapshots, total
-CPU is marked unavailable instead of undercounted silently. Raw sample export
-and report generation happen after the final CPU snapshot.
+Read completion and tail timing together. Mean latency weights successful
+observations. The report shows the range of run means, median of per-run p50
+and p99 values, and largest observed latency. These are descriptive statistics.
+Missing exports and missed probes stay visible. A small successful RTT can
+coexist with poor delivery. The report makes no automatic winner selections.
 
-The load generator is paced and closed loop with one exchange outstanding.
-When it falls behind it skips expired schedule slots instead of issuing a
-catch-up burst. Both missed slots and achieved rates are reported. These
-measurements characterize request/reply operation at the attempted load;
-they do not measure asynchronous open-loop saturation. Python scheduling and
-executor overhead remain part of the measured system.
+CPU snapshots bracket the measured phase, including stream drain and a small
+coordination interval. They include both endpoint process trees and exclude
+the runner, external middleware daemons and trace export. Separate process
+CPU times can overlap. Unstable or unexpected process counts make CPU totals
+unavailable. The report flags runs consuming fewer than ten Linux CPU ticks.
+Serialized equivalents use one standalone message size and exclude RPC,
+DDS, network headers and retransmissions. Native calls have no wire traffic.
 
-ROS reply timeouts are counted separately from successful RTTs. RPP's
-synchronous call API has no per-call deadline here; an outer watchdog aborts
-a stalled case and records the failure. `--reply-timeout` controls ROS waits,
-and `--watchdog-slack` bounds extra time beyond a run's duration for either
-framework. A full payload comparison runs before warmup; timed exchanges
-check sequence, length, and boundary bytes. Worst time means the maximum
-observed value for this run, not a guaranteed worst-case execution time.
+## Preserve and reanalyse evidence
 
-Rebuild reports from exported samples without rerunning endpoints:
+`report.html` and `report.md` show workload summaries and individual runs.
+`summary.csv` and `summary.json` contain measured runs. `comparison.json`
+matches conditions by repetition. `aggregates.json` contains pooled counters
+and run-level statistics. `plan.json` and `failures.json` preserve the intended
+matrix and failures. Each run includes its configuration, commands, logs,
+phase timings, CPU records, loaded binary fingerprints and `samples.csv`.
+Reports refresh after each repetition block.
+
+`environment.json` records the seed, command arguments, processor, affinity,
+package versions, middleware settings, repository revisions and change
+fingerprints, generated files and worker hashes. Compile commands are
+available when exported by the CMake generator. Review missing entries and
+preserve local source changes alongside the data. A hash identifies an
+artifact but cannot reconstruct it.
+
+To recompute the saved experiment without changing its files, use a fresh
+destination outside the archive.
 
 ```bash
-python3 src/rpp_demos/benchmarks/communication/report.py \
-  "$RPP_BENCH_ROOT/full-results"
+python3 "$bench/report.py" /workspaces/rpp/ros2_ws/full-results \
+  --output "$RPP_BENCH_ROOT/archive-reanalysis"
 ```
 
-Repetitions remain separate in the report, including each observed maximum.
-Preserve raw data when comparing tail latency across versions. After all
-processes stop, the dedicated state/build directories can be removed without
-unregistering anything in your normal RPP home.
-
-[glossary-plugin]: ../glossary.md#plugin "Plugin: a concrete implementation of a Plugin Type."
-[glossary-component]: ../glossary.md#component "Component: a saved plugin configuration with parameters and optional subcomponents."
+Without `--output`, reporting updates summaries in place. Historical traces
+retain the original sender work and timeout policies. Reanalysis corrects
+slot counts, rate denominators and zero-delivery aggregation. It cannot
+remove the old C++ copy, turn best-effort echoes into streams, or supply
+a typed service baseline. Use new measurements for those comparisons.

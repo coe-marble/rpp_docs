@@ -20,7 +20,23 @@ DDS, executor scheduling, Nav2’s grid publication copy, and RPC serialization
 are outside the measurement. See the [C++ runtime guide](../cpp-runtime.md#borrowed-byte-buffers-in-c)
 for how to use the same schema and C++ API in a plugin.
 
-## Build and run
+## Run the grid comparison
+
+From `src/rpp_dev/src/rpp_demos/benchmarks/costmap_buffers`, run
+`./run_all.sh` for automatic setup, a 20-update quick check per grid and
+ten randomized blocks. Each block runs 64 × 64 with 5,000 updates,
+640 × 640 with 2,000 updates and 1024 × 1024 with 2,000 updates per path.
+`./setup.sh` runs setup separately. It first looks for suitable generated
+headers in `RPP_INTERFACES_CPP_DIR` or the configured registry. If these
+are missing or lack borrowing support, setup generates a private copy
+from the installed `rpp_interfaces` package in the benchmark cache.
+
+Open `grids/report.md` in the [numbered results directory](README.md#results-cooldowns-and-restarts).
+The table gives the median of run means for each path and the median of
+paired ratios. Each grid and repetition retains its original `worker.log`,
+checksum, timings and command. `failures.json` lists unsuccessful runs.
+
+## Manual build and run
 
 Use a current RPP overlay and registered interfaces generated with borrowed-data
 support. If your registered `CostmapSnapshot.hpp` lacks
