@@ -144,10 +144,27 @@ bash "$launcher" --from D3 --through D4 --repeats 5
 
 Every launch reserves `results`, `results (2)`, `results (3)` and so on in
 the communication root. `sequence.log` records commands, pauses and progress.
-Each phase has its own console log and results directory. A nonzero runner
-exit stops the sequence. Inspect the phase log and `failures.json` before
-restarting. For example, `--from D3` runs quick again and starts D3 from its
-first repetition, leaving all earlier outputs intact.
+Each phase has its own console log and results directory. If a phase reports
+failed measurements, the launcher continues through the remaining phases.
+The final exit status is 1 if any step failed. See `sequence_failures.json`
+for log paths and each phase's `failures.json` for individual failures.
+For example, `--from D3` runs quick again and starts D3 from its first
+repetition, leaving all earlier outputs intact.
+
+For two-process topic echoes, both processes confirm discovery of the request
+and reply endpoints before the first probe. If the runner's watchdog expires
+while waiting for `ready.json`, it can restart the workers up to three times
+for that same repetition. Each retry uses a fresh topic and directory.
+`retries.json` links the timed-out attempts to their retries. Set
+`--startup-retries 0` to disable retries. Once the runner releases the timed
+workload, it keeps the outcome, including timeouts and zero deliveries.
+
+The reports count **initial startup timeouts** once per affected repetition,
+including those that later succeeded. **All startup timeouts** counts each
+watchdog expiry while waiting for `ready.json`, including retries. A run
+that succeeds on its third attempt contributes one initial timeout, two
+startup timeouts, and one measured run. Startup timeouts provide no evidence
+of per-message latency or delivery during the timed window.
 
 ## Plan and run an individual experiment
 

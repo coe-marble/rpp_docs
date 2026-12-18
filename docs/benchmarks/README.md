@@ -69,14 +69,23 @@ the measurement window. Use zero for either delay to disable it.
 ```bash
 ./run_all.sh --output "$HOME/paper/results" --repeats 5 --cooldown 120 --block-cooldown 30
 ./run_all.sh --from costmap_buffers --through replacement
+./run_all.sh --from D2
 ./communication/run_all.sh --from D3 --through D5
 ```
 
-If a command fails, the launcher stops. Check `sequence.log`, the affected
-phase log and its `failures.json` if present. `--from` and `--through` select
-an inclusive range of suites on the master or phases in a suite. A restart
-runs setup and a quick check again and measures the selected phases from
-the beginning in a new directory.
+The master accepts both suite names and phase selectors for `--from` and
+`--through`. Both ends are inclusive. For example, after a D1 interruption,
+`./run_all.sh --from D2` runs D2–D6, costmap buffers and replacement.
+Each selected suite runs setup and its quick check again. Selected phases
+start at their first repetition in a new results directory.
+
+The launcher records failed steps and continues with independent phases and
+suites. Failed setup skips that suite's measurements. A missing Python view
+dependency skips D5 alone. Ctrl+C interrupts the sequence immediately.
+After the last selected step, unresolved failures produce exit status 1 and
+a `sequence_failures.json` with the affected steps, exit codes and log paths.
+Consult each phase's `failures.json` for individual measurements. Communication
+also records startup retries in `retries.json` when they occur.
 
 ## Comparing measurements
 

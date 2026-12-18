@@ -80,8 +80,10 @@ python3 "$REPLACEMENT_DIR/run.py" --state "$REPLACEMENT_ROOT/state" \
 
 **The external loss case deliberately exits its own Python server during a
 call.** The worker supplies an opt-in marker path only for this case. The server
-records its PID and exits without a reply. This can leave the slot unrecovered
-and cause a nonzero runner exit. Inspect the trace and shutdown result.
+records its PID and exits without a reply. The worker records the failed call,
+attempts deactivation and, on failure, requests an explicit unload. Inspect
+`stop_lost_host`, `unload_lost_host`, `recover_native` and `close.json`. An
+unrecovered slot or failed shutdown still produces a nonzero runner exit.
 
 Omit `--case` for all 12 cases. For a longer memory series use, for example,
 `--case reference inactive active composite stateful_warm --cycles 100 --repeats 5`.
@@ -186,9 +188,13 @@ worker and fixture revision alongside the results.
 
 The slot manager can leave the source inactive and the failed candidate in
 error. The fixture records this before explicitly stopping the candidate and
-reactivating the source. When a dead host cannot confirm deactivation, the
-fixture leaves the exclusive slot unavailable and records the outcome. It
-does not force a second owner into the slot.
+reactivating the source. When deactivation fails after host loss, unloading
+requires drained local calls and operating-system confirmation of child exit.
+The runtime allows up to 50 ms for the child to become waitable after a failed
+remote stop or cleanup. A live or unconfirmed host keeps the exclusive slot
+blocked if it cannot be stopped. The benchmark explicitly activates its prepared
+fallback with state captured before the fault. The runtime cannot reconstruct
+unacknowledged changes made by the lost host.
 
 The PI fixture transfers application-supplied integral state. In the ROS control
 path, [begin_slot_operation](https://github.com/coe-marble/rpp_control/blob/a46adacad0249533d278248c12d3196d89cbfc02/src/ros/control_script_node.cpp#L673)
