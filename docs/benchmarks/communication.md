@@ -26,8 +26,20 @@ The reliable workloads have one request outstanding. Both legs carry a
 `uint64` sequence and the same byte payload. ROS services use the default
 reliable, volatile depth-10 profile. The native C++ topic echo transfers
 ownership within the process. Python nodes and services use the ROS middleware.
-The separate ROS processes use the selected RMW, which can choose its own
-transport. Keep the RMW and its configuration fixed across repetitions.
+The launcher compares separate ROS processes twice with `rmw_fastrtps_cpp`.
+**TCP** uses IPv4 loopback like RPP RPC. Both Fast DDS endpoints request
+4 MiB send and receive socket buffers to reduce stalls on fragmented
+10 MiB service exchanges. Kernel limits may cap the effective sizes.
+**SHM** uses only the Fast DDS
+shared-memory transport with a 64 MiB segment per participant. Both profiles
+disable automatic transports and DDS data sharing. Before timing, the runner
+checks for a TCP connection without Fast DDS shared-memory mappings or a
+shared-memory segment of the expected size. Each run saves its sender and
+receiver XML files. Same-process cases run once per condition.
+
+Compare RPP with ROS TCP to match the transport. Use ROS SHM as a separate
+local IPC reference. Best-effort stream QoS still runs over a reliable byte
+stream in TCP mode. Check delivery counts and skipped releases alongside latency.
 
 Only the cross-process service comparison closely matches the RPC interaction.
 Native calls and executor callbacks do different work. These experiments
@@ -114,20 +126,20 @@ run `bash src/rpp_demos/benchmarks/communication/setup.sh`. See the
 
 | Phase | Workload | Default runs |
 | --- | --- | ---: |
-| Quick | All six arrangements, 1 MiB at 30 Hz, both buffer policies | 36 |
-| D1 | Original three workloads, RPP, ROS service and topic echo | 540 |
-| D2 | Nine sizes at 30 Hz across four process pairs, RPC and service | 720 |
-| D3 | 1 MiB at 10, 30, 60, 100, 200 and 400 Hz, RPC and service | 480 |
-| D4 | Reused and fresh C++ sender buffers at 1 and 10 MiB | 360 |
-| D5 | Python sync and async RPC with reply bytes and views, ROS service and topic echo | 240 |
-| D6 | One-way reliable and sensor ROS streams, 1 and 10 MiB | 160 |
+| `--quick-only` | All six arrangements, 1 MiB at 30 Hz, both buffer policies | 52 |
+| D1 | Original three workloads, RPP, ROS service and topic echo | 780 |
+| D2 | Nine sizes at 30 Hz across four process pairs, RPC and service | 1080 |
+| D3 | 64 KiB at 10, 30, 60, 100, 200, 400, 1000 and 2000 Hz, RPC and service | 960 |
+| D4 | Reused and fresh C++ sender buffers at 1 and 10 MiB | 520 |
+| D5 | Python sync and async RPC, native borrowing, ROS service and topic echo | 360 |
+| D6 | One-way reliable and sensor ROS streams, 1 and 10 MiB | 320 |
 
-Quick uses one repetition with 1 s warmup and 2 s measurement. D1–D6 use
+Quick checks run only with `--quick-only` and use one repetition with 1 s warmup and 2 s measurement. D1–D6 use
 ten repetitions with 2 s warmup and 10 s measurement. Plan for at least
-8 h 42 min including the default pauses, plus worker startup, discovery,
+13 h 43 min including the default pauses, plus worker startup, discovery,
 shutdown and reporting. Run one sequence at a time on an otherwise idle host.
 
-The launcher pauses 60 s after quick and between experiments. Within an
+The launcher pauses 60 s between experiments. Within an
 experiment it pauses 15 s after each complete randomized repetition except
 the last. All workers have exited before each pause. This keeps the idle
 intervals outside CPU and timing samples. A fixed pause gives the host time
@@ -148,7 +160,7 @@ Each phase has its own console log and results directory. If a phase reports
 failed measurements, the launcher continues through the remaining phases.
 The final exit status is 1 if any step failed. See `sequence_failures.json`
 for log paths and each phase's `failures.json` for individual failures.
-For example, `--from D3` runs quick again and starts D3 from its first
+For example, `--from D3` starts D3 from its first
 repetition, leaving all earlier outputs intact.
 
 For two-process topic echoes, both processes confirm discovery of the request
@@ -195,7 +207,7 @@ The defaults change size and frequency together. To study size, use
 `sweep.json`, which spans 64 B to 10 MiB at 30 Hz. To study frequency, select
 one size and pass several rates. Combining both options crosses the two axes.
 For example, the following commands isolate payload size in both mixed
-directions and frequency at 1 MiB.
+directions and frequency at 64 KiB.
 
 ```bash
 python3 "$bench/run.py" --state "$RPP_BENCH_ROOT/state" \
@@ -203,32 +215,17 @@ python3 "$bench/run.py" --state "$RPP_BENCH_ROOT/state" \
   --case python_to_cpp cpp_to_python --ros-protocol service --repeats 10
 
 python3 "$bench/run.py" --state "$RPP_BENCH_ROOT/state" \
-  --output "$RPP_BENCH_ROOT/rate" --profile medium --rate-hz 10 30 60 100 \
+  --output "$RPP_BENCH_ROOT/rate" --profiles "$bench/sweep.json" --profile kib_64 \
+  --rate-hz 10 30 60 100 200 400 1000 2000 \
   --case python_to_cpp cpp_to_python --ros-protocol service --repeats 10
 ```
 
-### Compare C++ RPC buffer ownership
+### C++ RPC buffer ownership
 
 Build and source the updated `rpp_cpp` and `rpp_plugin_registrator` packages.
-From `src/rpp_dev`, use one fresh fixture and the same binaries for both runs.
-
-```bash
-bench=src/rpp_demos/benchmarks/communication
-root=$(mktemp -d)
-bash "$bench/setup.sh" --root "$root"
-source "$root/install/setup.bash"
-for mode in 0 1; do
-  RPP_RPC_BORROW_DATA=$mode python3 "$bench/run.py" --state "$root/state" \
-    --output "$root/mode-$mode" --backend rpp --case python_to_cpp cpp_subprocess \
-    --profile medium large_slow --rate-hz 30 --repeats 5
-done
-```
-
-The C++ runtime reads `RPP_RPC_BORROW_DATA` once at library load. The default
-(`0`) uses the stock two-party transport and generated setters. Setting it to
-`1` enables the experimental transport and serializer together. Each run
-records the environment setting in `environment.json`. Compare delivery,
-missed releases, RTT and CPU per delivery at the same payload and rate.
+The C++ runtime always enables borrowing for eligible buffers. Regenerate
+older adapters before running the suite. There is one RPP transport
+configuration and the runner records the loaded binaries for each run.
 
 On the echo path, the C++ responder can reuse immutable incoming byte buffers
 of at least 64 KiB with whole-word length. The threshold is a heuristic from
@@ -242,6 +239,11 @@ controlled by `--include-python-view`.
 ### Backend selection
 
 Use `--backend rpp` or `--backend ros2` to select one framework.
+The launcher passes `--ros-transport tcp shm` to every communication phase.
+Direct calls to `run.py` default to `tcp`. Use `--ros-transport shm` for
+shared memory alone. The runner shuffles both transports into the same
+repetition block and records each in its own report column and run directory.
+Allow space for both participants in `/dev/shm` when running in a container.
 `--ros-protocol service topics` is the reliable default. The baseline runs
 once per condition, even if both ROS mechanisms are selected. Explicit binary
 paths can be supplied with `--cpp-rpp` and `--cpp-ros`.
@@ -261,10 +263,36 @@ echo runs there. Keep blocking plugin work off the transport loop.
 The async scheduler uses Linux timerfd when Python exposes it and falls back
 to asyncio timers otherwise. Check missed slots alongside latency at high rates.
 
-For a separate single-host Fast DDS run, prefix the runner command with
-`FASTDDS_DEFAULT_PROFILES_FILE="$bench/fastdds-shm-64m.xml"`. This optional
-profile disables built-in network transports and uses a 64 MiB shared-memory
-segment. Keep default and tuned runs in separate result directories.
+### Compare native Python request borrowing and copying
+
+D5 includes the native borrowing prototype by default (36 runs per
+repetition). Pass `--native-python` to add the native copy control (40 runs)
+or `--no-native-python` to skip the binding and its build dependencies
+(32 runs). The generated Python adapters continue to use pycapnp.
+
+From `src/rpp_demos/benchmarks`, run the comparison with both native modes.
+
+```bash
+./communication/run_all.sh --from D5 --through D5 --native-python
+```
+
+Append `--repeats 1` for a 40-run check. Rebuild the workspace
+with the updated `rpp_cpp` and `rpp_py` packages first. The optional module
+requires pybind11 CMake headers and Python development headers. Setup
+compiles it with the prepared schema before any worker starts.
+
+The two additional columns use a synchronous pybind11 client specific to
+the benchmark Endpoint. The Python source plugin runs normally. A single
+C++ RPC connection controls the standard responder and sends requests.
+The caller releases the GIL while waiting and checks a read-only Python
+view of the reply. All KJ operations and reply destruction stay on the
+measurement thread. This prototype bypasses the generated Python client
+adapter and its executor. It does not change application plugins.
+
+Compare `native-copy` with `native-borrow` within one campaign to measure
+the effect of borrowing immutable request bytes. A failed loan invalidates
+the sample. Comparing either with sync or async pycapnp includes changes
+in dispatch, serialization and scheduling. The native modes still use TCP.
 
 ### Match application buffer ownership
 

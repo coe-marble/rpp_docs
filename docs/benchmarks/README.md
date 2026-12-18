@@ -61,7 +61,7 @@ changing setup. When a name is taken, the runner tries `DIR (2)`, `DIR (3)`
 and so on. This also applies to direct `run.py --output` commands. Every
 launch preserves previous and incomplete results.
 
-Each suite starts with one quick check and defaults to ten repetitions
+Quick checks run only with `--quick-only`. Each suite defaults to ten repetitions
 per full experiment. The default pauses are 60 seconds between experiments
 or suites and 15 seconds between repetition blocks. No pause is included in
 the measurement window. Use zero for either delay to disable it.
@@ -76,7 +76,7 @@ the measurement window. Use zero for either delay to disable it.
 The master accepts both suite names and phase selectors for `--from` and
 `--through`. Both ends are inclusive. For example, after a D1 interruption,
 `./run_all.sh --from D2` runs D2–D6, costmap buffers and replacement.
-Each selected suite runs setup and its quick check again. Selected phases
+Each selected suite runs setup again. Selected phases
 start at their first repetition in a new results directory.
 
 The launcher records failed steps and continues with independent phases and

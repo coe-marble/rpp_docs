@@ -9,8 +9,8 @@ separate state directories.
 ## Automatic setup and measurements
 
 From `src/rpp_dev/src/rpp_demos/benchmarks/execution`, use `./run_all.sh`
-for automatic setup, a short check of all 34 configurations and ten
-repetitions per configuration across A, B and C. Use `./setup.sh` to prepare
+for automatic setup and ten
+repetitions per configuration across A, B and C. Use `--quick-only` for a short check of all 34 configurations. Use `./setup.sh` to prepare
 only. See the [common options](README.md#results-cooldowns-and-restarts)
 for direct selection and numbered result directories. The commands below
 also support manual operation.

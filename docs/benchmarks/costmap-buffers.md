@@ -23,8 +23,8 @@ for how to use the same schema and C++ API in a plugin.
 ## Run the grid comparison
 
 From `src/rpp_dev/src/rpp_demos/benchmarks/costmap_buffers`, run
-`./run_all.sh` for automatic setup, a 20-update quick check per grid and
-ten randomized blocks. Each block runs 64 × 64 with 5,000 updates,
+`./run_all.sh` for automatic setup and ten randomized blocks.
+Use `--quick-only` for a 20-update check per grid. Each block runs 64 × 64 with 5,000 updates,
 640 × 640 with 2,000 updates and 1024 × 1024 with 2,000 updates per path.
 `./setup.sh` runs setup separately. It first looks for suitable generated
 headers in `RPP_INTERFACES_CPP_DIR` or the configured registry. If these

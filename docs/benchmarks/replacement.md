@@ -10,8 +10,8 @@ workload, input and injected failures are simulated.
 ## Automatic setup and measurements
 
 From `src/rpp_dev/src/rpp_demos/benchmarks/replacement`, run `./run_all.sh`
-for automatic setup, a one-cycle quick check and ten repetitions of each
-case at both load levels. The nominal phase covers eight cases. The faults
+for automatic setup and ten repetitions of each case at both load levels.
+Use `--quick-only` for a one-cycle check. The nominal phase covers eight cases. The faults
 phase covers incompatible types, activation failure, an in-flight call
 and external host loss. Use `--through nominal` to skip fault injection.
 `./setup.sh` prepares the suite separately. See the [common launcher
