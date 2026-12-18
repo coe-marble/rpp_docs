@@ -119,12 +119,12 @@ run `bash src/rpp_demos/benchmarks/communication/setup.sh`. See the
 | D2 | Nine sizes at 30 Hz across four process pairs, RPC and service | 720 |
 | D3 | 1 MiB at 10, 30, 60, 100, 200 and 400 Hz, RPC and service | 480 |
 | D4 | Reused and fresh C++ sender buffers at 1 and 10 MiB | 360 |
-| D5 | Python reply bytes and views, ROS service and topic echo | 160 |
+| D5 | Python sync and async RPC with reply bytes and views, ROS service and topic echo | 240 |
 | D6 | One-way reliable and sensor ROS streams, 1 and 10 MiB | 160 |
 
 Quick uses one repetition with 1 s warmup and 2 s measurement. D1–D6 use
 ten repetitions with 2 s warmup and 10 s measurement. Plan for at least
-8 h 26 min including the default pauses, plus worker startup, discovery,
+8 h 42 min including the default pauses, plus worker startup, discovery,
 shutdown and reporting. Run one sequence at a time on an otherwise idle host.
 
 The launcher pauses 60 s after quick and between experiments. Within an
@@ -207,10 +207,64 @@ python3 "$bench/run.py" --state "$RPP_BENCH_ROOT/state" \
   --case python_to_cpp cpp_to_python --ros-protocol service --repeats 10
 ```
 
+### Compare C++ RPC buffer ownership
+
+Build and source the updated `rpp_cpp` and `rpp_plugin_registrator` packages.
+From `src/rpp_dev`, use one fresh fixture and the same binaries for both runs.
+
+```bash
+bench=src/rpp_demos/benchmarks/communication
+root=$(mktemp -d)
+bash "$bench/setup.sh" --root "$root"
+source "$root/install/setup.bash"
+for mode in 0 1; do
+  RPP_RPC_BORROW_DATA=$mode python3 "$bench/run.py" --state "$root/state" \
+    --output "$root/mode-$mode" --backend rpp --case python_to_cpp cpp_subprocess \
+    --profile medium large_slow --rate-hz 30 --repeats 5
+done
+```
+
+The C++ runtime reads `RPP_RPC_BORROW_DATA` once at library load. The default
+(`0`) uses the stock two-party transport and generated setters. Setting it to
+`1` enables the experimental transport and serializer together. Each run
+records the environment setting in `environment.json`. Compare delivery,
+missed releases, RTT and CPU per delivery at the same payload and rate.
+
+On the echo path, the C++ responder can reuse immutable incoming byte buffers
+of at least 64 KiB with whole-word length. The threshold is a heuristic from
+the loopback sweep, where the two paths were close to break-even at 64 KiB.
+Small incoming segments skip ownership tracking. When no eligible input is
+live, generated adapters use the original setters. The outgoing message retains
+the input storage through transmission. Locally constructed requests and
+unaligned buffers use copying. Python reply access is a separate variable
+controlled by `--include-python-view`.
+
+### Backend selection
+
 Use `--backend rpp` or `--backend ros2` to select one framework.
 `--ros-protocol service topics` is the reliable default. The baseline runs
 once per condition, even if both ROS mechanisms are selected. Explicit binary
 paths can be supplied with `--cpp-rpp` and `--cpp-ros`.
+
+### Compare Python sync and async calls
+
+Use `--rpp-python-mode sync async` with `--case python_to_cpp python_subprocess`.
+The standalone runner defaults to sync. D5 runs both modes and both reply
+access methods. Regenerate the benchmark state after updating the adapter
+generator. Each mode sends one request at a time and awaits the reply before
+releasing the next request. ROS baselines run once per workload and repetition.
+
+Sync calls block the benchmark thread while the dedicated RPC loop runs.
+Async calls run the timed window on the connection loop and await the public
+`exchange_async()` method. Only this fixture's short, synchronous source
+echo runs there. Keep blocking plugin work off the transport loop.
+The async scheduler uses Linux timerfd when Python exposes it and falls back
+to asyncio timers otherwise. Check missed slots alongside latency at high rates.
+
+For a separate single-host Fast DDS run, prefix the runner command with
+`FASTDDS_DEFAULT_PROFILES_FILE="$bench/fastdds-shm-64m.xml"`. This optional
+profile disables built-in network transports and uses a 64 MiB shared-memory
+segment. Keep default and tuned runs in separate result directories.
 
 ### Match application buffer ownership
 
