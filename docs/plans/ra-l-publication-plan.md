@@ -86,6 +86,22 @@ recovery behavior. If the result is limited to direct calls beating a topic echo
 hold the core submission. If failures leave a partially changed slot, document
 that result and the recovery the application actually performed.
 
+### TCP socket buffer sensitivity — draft results paragraph
+
+We examined whether larger socket buffers improved ROS 2 Fast DDS service
+latency relative to RPP RPC over loopback TCP. In a single-run pilot at
+30 Hz, increasing both buffer requests from 208 KiB to 4 MiB with
+non-blocking sends reduced mean round-trip latency in three of twelve
+workloads. For 10 MiB payloads, mean ROS 2 latency increased by 33.2–65.2%
+across all four C++ and Python client–server combinations. RPP had lower
+mean latency in every workload under all three ROS 2 configurations,
+including blocking sends at 4 MiB.
+
+Keep the [19 December pilot results](rpp-tcp-buffer-pilot-2026-12-19.md)
+separate from the ten-repetition campaign. The pilot checks whether the
+observed ranking changes on this host. It cannot establish an optimal buffer
+size or a repeatable slowdown.
+
 ## Paper 2 — Localization and control
 
 **Working title** — *Composable Localization and Control for Marine Robots

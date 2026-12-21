@@ -28,8 +28,17 @@ reliable, volatile depth-10 profile. The native C++ topic echo transfers
 ownership within the process. Python nodes and services use the ROS middleware.
 The launcher compares separate ROS processes twice with `rmw_fastrtps_cpp`.
 **TCP** uses IPv4 loopback like RPP RPC. Both Fast DDS endpoints request
-4 MiB send and receive socket buffers to reduce stalls on fragmented
-10 MiB service exchanges. Kernel limits may cap the effective sizes.
+4 MiB send and receive socket buffers. If Linux caps either request below
+4 MiB, the runner enables [Fast DDS non-blocking sends](https://fast-dds.docs.eprosima.com/en/3.x/fastdds/transport/tcp/tcp.html)
+on both sides of every TCP service and topic echo in the phase. This lets
+each endpoint keep draining incoming traffic when both queues fill.
+A full send queue can cause fragment loss and retransmission even though
+the ROS QoS remains reliable. One-way streams keep blocking sends.
+
+The runner records the host limits in `environment.json` and the selected
+policy in `config.json`, the endpoint XML files and `summary.csv`. Compare
+TCP results with the same send policy. The runner leaves host settings alone.
+
 **SHM** uses only the Fast DDS
 shared-memory transport with a 64 MiB segment per participant. Both profiles
 disable automatic transports and DDS data sharing. Before timing, the runner
@@ -45,6 +54,107 @@ Only the cross-process service comparison closely matches the RPC interaction.
 Native calls and executor callbacks do different work. These experiments
 cannot isolate DDS overhead, prove end-to-end zero copying, or establish
 a general framework speed advantage.
+
+## Verify TCP socket buffers
+
+The normal launcher changes Fast DDS send policy automatically when Linux
+limits explicit buffer requests. Simply increasing the host limits can change
+both settings at once. The optional `--tcp-fairness` experiment holds the
+host configuration fixed and shuffles these four cases within each repetition.
+
+| Method | Send and receive request per socket | Fast DDS send policy |
+| --- | ---: | --- |
+| RPP RPC | Standard RPP transport | — |
+| ROS 2 service | 208 KiB | Non-blocking |
+| ROS 2 service | 4 MiB | Non-blocking |
+| ROS 2 service | 4 MiB | Blocking |
+
+The small request models the earlier 212,992-byte Linux ceiling. The old
+runs requested 4 MiB under that ceiling and did not record actual socket
+sizes. Treat the new small-buffer case as a controlled approximation.
+The [Fast DDS transport guide](https://fast-dds.docs.eprosima.com/en/3.x/fastdds/transport/tcp/tcp.html)
+describes what happens when the send queue fills. The comparison measures
+performance and does not count dropped fragments or retransmissions.
+
+### Prepare the host
+
+Check `net.core.rmem_max` and `net.core.wmem_max` in the benchmark environment.
+Both must allow at least 4,194,304 bytes. If necessary, a Linux host administrator
+can temporarily raise just the smaller limits. For Docker, use the machine or
+VM running the Docker engine. Keep this shell open to restore the values.
+
+```bash
+old_rmem=$(sysctl -n net.core.rmem_max)
+old_wmem=$(sysctl -n net.core.wmem_max)
+if (( old_rmem < 4194304 )); then
+    sudo sysctl -w net.core.rmem_max=4194304
+fi
+if (( old_wmem < 4194304 )); then
+    sudo sysctl -w net.core.wmem_max=4194304
+fi
+```
+
+These are host settings that may affect other applications. The runner never
+writes them. Check the values again inside the benchmark container before
+launching. The launcher checks both limits before setup. A dry run only
+previews the commands.
+
+### Run the comparison
+
+From `src/rpp_dev/src/rpp_demos/benchmarks/communication`, start with one
+repetition. It runs 48 cases. Allow at least 10 minutes including startup.
+
+```bash
+sysctl net.core.rmem_max net.core.wmem_max
+./run_all.sh --tcp-fairness --repeats 1
+```
+
+Check `tcp-fairness/report.md` in the printed results directory. Each
+comparison should have one verified pair. Inspect `tcp_buffers.json` for
+unverified runs and `failures.json` for failed workers. When the checks
+are complete, run the full experiment in a fresh numbered directory.
+
+```bash
+./run_all.sh --tcp-fairness
+```
+
+The full comparison runs 480 cases across ten repetitions. Each uses 64 KiB,
+1 MiB or 10 MiB at 30 Hz, one of the four C++ and Python process pairs,
+reused buffers and one outstanding request. Both Python senders use their
+standard clients. This separate experiment leaves D1–D6 unchanged.
+
+After the experiment or an interruption, restore any limits you raised in
+the original host shell.
+
+```bash
+if (( old_rmem < 4194304 )); then
+    sudo sysctl -w net.core.rmem_max="$old_rmem"
+fi
+if (( old_wmem < 4194304 )); then
+    sudo sysctl -w net.core.wmem_max="$old_wmem"
+fi
+```
+
+### Read the evidence
+
+After warmup and before timing, the runner uses
+[Linux socket diagnostics](https://man7.org/linux/man-pages/man7/sock_diag.7.html)
+to read both ends of each worker-owned IPv4 loopback connection. Linux
+[doubles explicit socket buffer requests for accounting](https://man7.org/linux/man-pages/man7/socket.7.html).
+For ROS, the expected kernel values are 425,984 and 8,388,608 bytes respectively
+for both directions on both endpoints. RPP has no imposed buffer target.
+Its snapshot documents the sizes at the time of inspection.
+
+The HTML and Markdown reports show median changes within matched repetitions.
+The first row measures the effect of increasing the buffer request with the
+send policy held fixed. The second isolates the policy at 4 MiB. The last
+two compare RPP with each large-buffer profile. A negative RTT change means
+lower latency. A positive change in percentage points means more scheduled
+releases completed on time. Check completion rates and failures as well.
+Unverified timings remain in the full tables and `summary.csv`. The paired
+calculations exclude them. The launcher finishes all cases and returns a
+nonzero status if any socket observation was unverified. A missing comparison
+cannot establish a speedup.
 
 ## Prerequisites
 
@@ -131,12 +241,12 @@ run `bash src/rpp_demos/benchmarks/communication/setup.sh`. See the
 | D2 | Nine sizes at 30 Hz across four process pairs, RPC and service | 1080 |
 | D3 | 64 KiB at 10, 30, 60, 100, 200, 400, 1000 and 2000 Hz, RPC and service | 960 |
 | D4 | Reused and fresh C++ sender buffers at 1 and 10 MiB | 520 |
-| D5 | Python sync and async RPC, native borrowing, ROS service and topic echo | 360 |
+| D5 | Python sync and async RPC, native copying and borrowing, ROS service and topic echo | 400 |
 | D6 | One-way reliable and sensor ROS streams, 1 and 10 MiB | 320 |
 
 Quick checks run only with `--quick-only` and use one repetition with 1 s warmup and 2 s measurement. D1–D6 use
 ten repetitions with 2 s warmup and 10 s measurement. Plan for at least
-13 h 43 min including the default pauses, plus worker startup, discovery,
+13 h 51 min including the default pauses, plus worker startup, discovery,
 shutdown and reporting. Run one sequence at a time on an otherwise idle host.
 
 The launcher pauses 60 s between experiments. Within an
@@ -164,12 +274,30 @@ For example, `--from D3` starts D3 from its first
 repetition, leaving all earlier outputs intact.
 
 For two-process topic echoes, both processes confirm discovery of the request
-and reply endpoints before the first probe. If the runner's watchdog expires
-while waiting for `ready.json`, it can restart the workers up to three times
-for that same repetition. Each retry uses a fresh topic and directory.
+and reply endpoints before the first probe. The sender writes `ready.json`
+after payload validation and warmup. If this times out, the runner can restart
+the workers up to three times for that same repetition. Each retry uses a fresh topic and directory.
 `retries.json` links the timed-out attempts to their retries. Set
 `--startup-retries 0` to disable retries. Once the runner releases the timed
 workload, it keeps the outcome, including timeouts and zero deliveries.
+
+On a TCP watchdog timeout, the runner checks the paired loopback sockets
+before stopping the workers. If both have queued traffic and pending
+[zero-window probes](https://docs.kernel.org/networking/proc_net_tcp.html),
+the runner saves `tcp_stall.json`, flags the repetition and moves on without
+restarting the same blocked transfer.
+
+To isolate the eight 10 MiB TCP exchanges after setup, use the communication
+suite's cache directory as `RPP_BENCH_ROOT`. From `src/rpp_demos/benchmarks`,
+run one repetition with the normal warmup and measurement duration.
+
+```bash
+bash with_environment.sh "$RPP_BENCH_ROOT/install/setup.bash" \
+  python3 -u communication/run.py --backend ros2 --ros-transport tcp \
+  --case cpp_subprocess cpp_to_python python_to_cpp python_subprocess \
+  --profile large_slow --repeats 1 --startup-retries 0 \
+  --output "$RPP_BENCH_ROOT/tcp-check"
+```
 
 The reports count **initial startup timeouts** once per affected repetition,
 including those that later succeeded. **All startup timeouts** counts each
@@ -265,15 +393,15 @@ to asyncio timers otherwise. Check missed slots alongside latency at high rates.
 
 ### Compare native Python request borrowing and copying
 
-D5 includes the native borrowing prototype by default (36 runs per
-repetition). Pass `--native-python` to add the native copy control (40 runs)
-or `--no-native-python` to skip the binding and its build dependencies
-(32 runs). The generated Python adapters continue to use pycapnp.
+D5 includes both `native-copy` and `native-borrow` by default (40 runs per
+repetition). Pass `--no-native-python` to skip both modes and their build
+dependencies (32 runs per repetition). The generated Python adapters
+continue to use pycapnp.
 
 From `src/rpp_demos/benchmarks`, run the comparison with both native modes.
 
 ```bash
-./communication/run_all.sh --from D5 --through D5 --native-python
+./communication/run_all.sh --from D5 --through D5
 ```
 
 Append `--repeats 1` for a 40-run check. Rebuild the workspace
